@@ -12,6 +12,20 @@ if (!process.env.OPENROUTER_API_KEY) throw new Error("OPENROUTER_API_KEY missing
 const wallet = walletFromPhrase(process.env.MNEMONIC);
 const graderModel = process.env.GRADER_MODEL ?? "openai/gpt-4o-mini";
 
+// Anti-copy: reject a policy that's an unmodified starter/example. Normalize
+// away comments + ALL whitespace first, so you can't bypass it by adding a
+// space or a comment — the actual routing logic has to change.
+// STARTER_POLICY_HASHES = comma-separated hash(normalizePolicy(starter)) values.
+function normalizePolicy(src: string): string {
+  return src
+    .replace(/\/\*[\s\S]*?\*\//g, "")   // block comments
+    .replace(/\/\/[^\n]*/g, "")          // line comments
+    .replace(/\s+/g, "");                // all whitespace
+}
+const STARTER_HASHES = new Set(
+  (process.env.STARTER_POLICY_HASHES ?? "").split(",").map((s) => s.trim().toLowerCase()).filter(Boolean),
+);
+
 function decodeJson<T>(name: string, raw?: string): T {
   if (!raw) throw new Error(`${name} is required`);
   try { return JSON.parse(raw) as T; }
@@ -61,6 +75,8 @@ app.post("/submit", async (req, res) => {
   const { policy, participant, note } = req.body ?? {};
   if (typeof policy !== "string" || !policy.trim()) return res.status(400).json({ error: "policy (TS source) required" });
   if (typeof participant !== "string" || !participant.trim()) return res.status(400).json({ error: "participant required" });
+  if (STARTER_HASHES.has(hash(normalizePolicy(policy)).toLowerCase()))
+    return res.status(400).json({ error: "This is an unmodified starter/example policy. Change the routing logic in decide() and resubmit — the same code can't be scored twice." });
 
   let js: string;
   try { js = transpile(policy); } catch (e) { return res.status(400).json({ error: `transpile failed: ${(e as Error).message}` }); }
