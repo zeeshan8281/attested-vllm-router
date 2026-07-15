@@ -5,4 +5,5 @@ dist
 Dockerfile.keep
 mine.json
 t.json
+arena/hidden/
 npm-debug.log
