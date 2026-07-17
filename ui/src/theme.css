@@ -1,0 +1,90 @@
+/* Eigen design tokens — synced from @layr-labs/eigen-design (Figma source of truth) */
+@font-face {
+  font-family: "ABC Repro Variable";
+  src: url("/ABCReproVariable.woff2") format("woff2");
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+:root {
+  --background: #ffffff;
+  --foreground: #0a0a0a;
+  --primary: #1a0c6d;          /* Eigen indigo */
+  --primary-foreground: #fafafa;
+  --secondary: #f5f5f5;
+  --muted: #f5f5f5;
+  --muted-foreground: #737373;
+  --accent: #f5f5f5;
+  --border: #e5e5e5;
+  --input: #e5e5e5;
+  --ring: #a3a3a3;
+  --card: #ffffff;
+  --destructive: #dc2626;
+  --ok: #15803d;
+
+  --radius-sm: 2px;
+  --radius-md: 3px;
+  --radius-lg: 4px;
+  --radius-xl: 6px;
+
+  --shadow-sm: 0 3px 8px -2px #0000000a, 0 2px 8px -1px #0000000a;
+  --shadow-md: 0 4px 10px -3px #0000000d, 0 4px 12px -2px #0000000d;
+  --shadow-lg: 0 6px 16px -4px #0000000f, 0 8px 20px -4px #0000000f;
+
+  --font-sans: "Geist", ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --font-heading: "ABC Repro Variable", "Geist", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "Geist Mono", ui-monospace, "SF Mono", Menlo, monospace;
+}
+
+* { box-sizing: border-box; border-color: var(--border); }
+html, body, #root { height: 100%; }
+body {
+  margin: 0;
+  background: var(--background);
+  color: var(--foreground);
+  font-family: var(--font-sans);
+  font-size: 14px;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+}
+
+h1, h2, h3 { font-family: var(--font-heading); font-weight: 600; margin: 0; }
+h1 { font-size: 2.75rem; line-height: 1.02; letter-spacing: -1.6px; font-weight: 700; }
+h2 { font-size: 1.35rem; letter-spacing: -0.5px; }
+h3 { font-size: 0.95rem; letter-spacing: -0.2px; }
+a { color: var(--primary); text-decoration: none; }
+a:hover { text-decoration: underline; }
+
+.muted { color: var(--muted-foreground); }
+
+section { scroll-margin-top: 72px; padding: 40px 0; border-top: 1px solid var(--border); }
+section:first-of-type { border-top: none; }
+
+/* ── v2 leaderboard UI ── */
+.wrap { max-width: 860px; margin: 0 auto; padding: 40px 20px 80px; font-family: var(--font-sans); color: var(--foreground); }
+.wrap header h1 { font-family: var(--font-heading); font-size: 30px; margin: 0; }
+.wrap .tagline { color: var(--muted-foreground); margin: 6px 0 28px; }
+.wrap a { color: var(--primary); text-decoration: none; }
+.wrap a:hover { text-decoration: underline; }
+.wrap h2 { font-family: var(--font-heading); font-size: 20px; margin: 28px 0 10px; }
+.wrap h3 { font-size: 15px; color: var(--muted-foreground); margin: 28px 0 8px; }
+.baseline { background: var(--secondary); border: 1px solid var(--border); border-radius: var(--radius-lg); padding: 12px 16px; font-size: 14px; }
+.wrap table { width: 100%; border-collapse: collapse; }
+.wrap th, .wrap td { text-align: left; padding: 9px 12px; border-bottom: 1px solid var(--border); font-size: 14px; }
+.wrap th { color: var(--muted-foreground); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: 0.03em; }
+.wrap td.num, .wrap th.num { text-align: right; font-variant-numeric: tabular-nums; font-family: var(--font-mono); }
+.wrap tr.link { cursor: pointer; }
+.wrap tr.link:hover { background: var(--secondary); }
+.wrap tr.dim td { color: var(--muted-foreground); }
+.muted { color: var(--muted-foreground); }
+.back { display: inline-block; margin-bottom: 12px; cursor: pointer; }
+.tag { font-size: 12px; color: var(--muted-foreground); font-weight: 400; }
+.badge { font-size: 12px; padding: 2px 9px; border-radius: 999px; vertical-align: middle; }
+.badge.ok { background: #e7f6ec; color: var(--ok); }
+.badge.void { background: #fbe7e7; color: var(--destructive); }
+.grid { display: flex; flex-wrap: wrap; gap: 5px; margin: 14px 0; }
+.cell { font-family: var(--font-mono); font-size: 11px; padding: 3px 7px; border-radius: var(--radius-md); }
+.cell.pass { background: #e7f6ec; color: var(--ok); }
+.cell.fail { background: #fbe7e7; color: var(--destructive); }
+.anom { color: #b45309; }
+.empty { background: var(--secondary); border: 1px solid var(--border); border-radius: var(--radius-lg); padding: 24px; margin-top: 20px; }
