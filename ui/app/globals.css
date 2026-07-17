@@ -385,3 +385,7 @@ table.board .num, table.board th.num { text-align: right; font-family: var(--fon
 
 .hm-colname { display: block; max-width: 84px; overflow: hidden; text-overflow: ellipsis; }
 .hm-colpass { display: block; color: var(--ok); font-weight: 700; font-variant-numeric: tabular-nums; }
+
+.hm-unsolved { background: rgba(220,38,38,.055); }
+.hm-unsolved .hm-task a { color: var(--destructive); }
+.hm-allsolved { background: rgba(22,163,74,.05); }

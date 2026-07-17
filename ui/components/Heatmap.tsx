@@ -27,7 +27,7 @@ export default function Heatmap({ hm }: { hm: HeatmapData }) {
           {hm.tasks.map((task) => {
             const rate = hm.taskPassRate[task];
             return (
-              <tr key={task}>
+              <tr key={task} className={rate === 0 ? "hm-unsolved" : rate === 1 ? "hm-allsolved" : ""}>
                 <td className="hm-task">
                   <a href={`https://github.com/laude-institute/terminal-bench-2/tree/main/tasks/${task}`} target="_blank" rel="noreferrer noopener">{task}</a>
                 </td>
