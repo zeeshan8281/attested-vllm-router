@@ -1,6 +1,7 @@
 import { fetchLeaderboard, fetchRun, type RunResult } from "@/lib/arena";
 import { buildHeatmap } from "@/lib/heatmap";
 import Heatmap from "@/components/Heatmap";
+import HardestTasks from "@/components/HardestTasks";
 
 export const dynamic = "force-dynamic";
 
@@ -37,6 +38,8 @@ export default async function AnalyticsPage() {
         <div className="statcard"><span className="statcard__n">{unsolved}</span><span className="statcard__l">unsolved by all</span></div>
         <div className="statcard"><span className="statcard__n">{avgRate}%</span><span className="statcard__l">avg pass rate</span></div>
       </div>
+
+      <HardestTasks hm={hm} />
 
       <Heatmap hm={hm} />
     </div>
