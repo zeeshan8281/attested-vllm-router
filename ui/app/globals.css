@@ -220,6 +220,7 @@ table.board .num, table.board th.num { text-align: right; font-family: var(--fon
   font-weight: 700; color: #fff;
 }
 .rank--1 { background: linear-gradient(160deg, #f7d774, #d4a017); }
+.rank--2 { background: linear-gradient(160deg, #d8dce1, #a8b0b8); }
 
 .user-cell { display: flex; align-items: center; gap: 12px; }
 .user-cell__avatar {
