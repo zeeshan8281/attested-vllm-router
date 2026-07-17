@@ -37,6 +37,7 @@ export default async function Home() {
           {saved != null && saved > 0 && (
             <div className="statcard"><span className="statcard__n">{usd(saved)}</span><span className="statcard__l">under baseline</span></div>
           )}
+          <div className="statcard"><span className="statcard__n">{(lb?.ranked.length ?? 0) + (lb?.below_bar.length ?? 0)}</span><span className="statcard__l">harnesses submitted</span></div>
         </div>
       )}
 
