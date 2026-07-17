@@ -92,8 +92,8 @@ Same reasoning applies partially to tau2-bench/BFCL (3d/3e): they drive the mode
 1. **Subset**: 10–25 tasks, pinned seed, fixed task list (practitioner consensus for regression CI). At full-CLI-agent rates: 15 tasks ≈ $10–30 no-cache, ~$4–10 cached.
 2. **Variance control**: 30x per-task token variance → median-of-3 trials for the smoke gate; single run is noise.
 3. **Cost accounting**: read actual billed cost from OpenRouter generation records (`cache_discount` included) rather than estimating.
-4. **Representativeness**: draw smoke tasks stratified from the full benchmark's difficulty distribution; re-validate smoke→full rank correlation once baselines exist (open question).
-5. **Two-stage CI** (matches planned PR flow): smoke gate (~$10) must beat current best cost at ≥ baseline pass rate → only then run full benchmark (~$60–340 cached depending on choice of 3a–3c).
+4. **Representativeness**: the fixed ranked subset is stratified from the complete pool; periodically re-validate smoke→ranked and ranked→84-task-audit correlation once baselines exist.
+5. **Two-stage CI**: the smoke gate must clear its frozen baseline threshold before the fixed 32-task ranked benchmark runs. Historical 84-task cost estimates below are retained as survey evidence, not as the production protocol.
 
 ---
 

@@ -294,3 +294,56 @@ table.board .num, table.board th.num { text-align: right; font-family: var(--fon
   .wrap { padding: 32px 18px 72px; }
   .brand__app { display: none; }
 }
+
+/* ── per-task breakdown (TaskBar) ── */
+.taskbar { margin: 16px 0 8px; }
+.taskbar__summary { font-size: 14px; margin-bottom: 8px; }
+.stackbar { display: flex; height: 10px; border-radius: 999px; overflow: hidden; background: var(--secondary); }
+.stackbar__seg.pass { background: var(--ok); }
+.stackbar__seg.fail { background: var(--destructive); }
+.taskgrid { display: flex; flex-wrap: wrap; gap: 5px; margin: 16px 0; }
+.taskcell { font-family: var(--font-mono); font-size: 11px; padding: 3px 7px; border-radius: var(--radius-md); border: 1px solid transparent; cursor: pointer; }
+.taskcell.pass { background: #e7f6ec; color: var(--ok); }
+.taskcell.fail { background: #fbe7e7; color: var(--destructive); }
+.taskcell.sel { border-color: var(--foreground); }
+.taskdetail { background: var(--secondary); border: 1px solid var(--border); border-radius: var(--radius-lg); padding: 14px 16px; }
+.taskdetail__head { display: flex; align-items: center; gap: 10px; font-family: var(--font-mono); }
+.taskdetail__body { font-size: 13px; margin: 8px 0; }
+.taskdetail__links { font-size: 13px; }
+
+/* ── submission-detail v2 (stronger, readable) ── */
+.taskbar__summary { font-size: 14px; margin-bottom: 10px; display: flex; align-items: center; gap: 10px; }
+.legend { margin-left: auto; color: var(--muted-foreground); font-size: 12px; display: inline-flex; align-items: center; gap: 6px; }
+.legend .dot { width: 10px; height: 10px; border-radius: 3px; display: inline-block; }
+.dot.pass, .stackbar__seg.pass { background: #16a34a; }
+.dot.fail, .stackbar__seg.fail { background: #dc2626; }
+.stackbar { display: flex; height: 14px; border-radius: 999px; overflow: hidden; background: var(--secondary); }
+.taskgrid { display: flex; flex-wrap: wrap; gap: 6px; margin: 16px 0; }
+.taskcell { font-family: var(--font-mono); font-size: 11px; padding: 4px 8px; border-radius: var(--radius-md); border: 1px solid transparent; cursor: pointer; font-weight: 600; }
+.taskcell.pass { background: #dcfce7; color: #15803d; }
+.taskcell.fail { background: #fee2e2; color: #b91c1c; }
+.taskcell.sel { outline: 2px solid var(--foreground); }
+.taskdetail { background: var(--secondary); border: 1px solid var(--border); border-radius: var(--radius-lg); padding: 14px 16px; }
+.taskdetail__head { display: flex; align-items: center; gap: 10px; font-family: var(--font-mono); font-size: 14px; }
+.taskdetail__body { display: flex; flex-wrap: wrap; gap: 18px; font-size: 13px; margin: 10px 0; }
+.taskdetail__body .kv code { font-size: 12px; }
+.taskdetail__links { font-size: 13px; }
+.usage { width: 100%; border-collapse: collapse; margin: 8px 0; }
+.usage th, .usage td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--border); font-size: 13px; }
+.usage th { color: var(--muted-foreground); font-weight: 600; font-size: 11px; text-transform: uppercase; letter-spacing: .03em; }
+.usage td.num, .usage th.num { text-align: right; font-variant-numeric: tabular-nums; font-family: var(--font-mono); }
+.usage code { font-size: 12px; }
+.harness { border: 1px solid var(--border); border-radius: var(--radius-lg); overflow: hidden; }
+.harness__file + .harness__file { border-top: 1px solid var(--border); }
+.harness__name { width: 100%; text-align: left; background: none; border: 0; padding: 10px 14px; cursor: pointer; display: flex; align-items: center; gap: 8px; font-family: var(--font-mono); font-size: 13px; }
+.harness__name:hover { background: var(--secondary); }
+.harness__chev { color: var(--muted-foreground); }
+.harness__lang { margin-left: auto; font-size: 11px; color: var(--muted-foreground); text-transform: uppercase; }
+.harness__code { margin: 0; padding: 14px; background: #0d1117; color: #e6edf3; font-family: var(--font-mono); font-size: 12px; line-height: 1.55; overflow-x: auto; white-space: pre; }
+
+/* ── real bar chart ── */
+.barchart { width: 100%; height: auto; display: block; margin: 8px 0 4px; font-family: var(--font-mono); }
+.bc-axis { font-size: 9px; fill: var(--muted-foreground); }
+.bc-x { font-size: 8.5px; fill: var(--muted-foreground); }
+.bc-x.sel { fill: var(--foreground); font-weight: 700; }
+.bc-bar:hover rect[rx] { opacity: 1; }

@@ -14,7 +14,7 @@ sha256 = "93e35f204ebbdc0c55b699581c282eeb47d444827f7cbd5d2a8a86e92b75e180"  # o
 active = "terminal_bench"               # which benchmark scores this season: "terminal_bench" | "harness_bench"
 dataset = "terminal-bench/terminal-bench-2-1" # official TerminalBench 2.1 Hub dataset
 image_tag = "hub-managed"               # task image pins live in the official 2.1 dataset
-concurrency = 4
+concurrency = 4                           # smoke/local gate concurrency
 
 [models]
 allowlist = ["xiaomi/mimo-v2.5", "deepseek/deepseek-v4-flash",
@@ -37,11 +37,34 @@ cap_usd = 1.50
 runs_per_pr_per_day = 2
 
 [full]
+# Fixed ranked subset: the 16 smoke tasks plus 16 stratified additions. The
+# complete modality-neutral 84-task pool remains in anti-abuse/task-ids.txt for
+# periodic audits; routine leaderboard runs use this bounded protocol.
+tasks = ["fix-git", "git-leak-recovery", "pypi-server", "kv-store-grpc",
+  "write-compressor", "nginx-request-logging", "configure-git-webserver",
+  "modernize-scientific-stack", "sanitize-git-repo", "password-recovery",
+  "query-optimize", "custom-memory-heap-crash", "db-wal-recovery",
+  "model-extraction-relu-logits", "regex-log", "pytorch-model-cli",
+  "cobol-modernization", "caffe-cifar-10", "constraints-scheduling",
+  "extract-elf", "headless-terminal", "largest-eigenval",
+  "multi-source-data-merger", "openssl-selfsigned-cert",
+  "pytorch-model-recovery", "qemu-startup", "cancel-async-tasks",
+  "fix-code-vulnerability", "llm-inference-batching-scheduler",
+  "make-mips-interpreter", "protein-assembly", "sparql-university"]
+# One-eighth-scale paid preflight: spans easy/medium/hard work and includes two
+# of the longest task classes without duplicating half of the ranked benchmark.
+canary_tasks = ["fix-git", "query-optimize", "custom-memory-heap-crash",
+  "llm-inference-batching-scheduler"]
 trials = 1
 eligibility_bar = -1                    # TBD(probe): frozen absolute pass count
 cap_usd = 10.00
 runs_per_pr_per_day = 1
 org_concurrency = 1
+concurrency = 16
+agent_timeout_multiplier = 0.4
+# Stop Harbor at 27 minutes, reserving roughly three minutes for workflow setup,
+# key teardown, and evidence writing inside the sub-30-minute target.
+wall_timeout_seconds = 1620
 
 # Harness-Bench (Qihoo360 github.com/Qihoo360/harness-bench) — second benchmark, inactive
 # until [benchmark].active = "harness_bench". See docs/harness-bench-integration.md.

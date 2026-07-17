@@ -1,5 +1,8 @@
 import Link from "next/link";
-import { fetchRun, usd, type RunResult } from "@/lib/arena";
+import { fetchRun, fetchHarness, usd, type RunResult, type TaskResult } from "@/lib/arena";
+import TaskBar from "@/components/TaskBar";
+import ModelUsage from "@/components/ModelUsage";
+import HarnessFiles from "@/components/HarnessFiles";
 
 export const dynamic = "force-dynamic";
 
@@ -8,47 +11,62 @@ const REPO = "https://github.com/mcclurejt/harness-arena";
 export default async function RunPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const run = await fetchRun(id);
-
-  return (
-    <div className="wrap page-narrow">
-      <Link className="back" href="/">← Leaderboard</Link>
-      {!run ? (
+  if (!run) {
+    return (
+      <div className="wrap page-narrow">
+        <Link className="back" href="/">← Leaderboard</Link>
         <section className="empty">
           <p>Run {id} not found.</p>
           <p className="muted">Results appear once the pipeline runs (baseline probe → smoke → full).</p>
         </section>
-      ) : (
-        <RunBody run={run} />
-      )}
-    </div>
-  );
+      </div>
+    );
+  }
+  const harness = await fetchHarness(run.author);
+  return <SubmissionDetail run={run} harness={harness?.files ?? null} />;
 }
 
-function RunBody({ run }: { run: RunResult }) {
-  const t0 = run.trials?.[0] ?? { pass_vector: {} as Record<string, boolean>, pass_count: 0, billed_usd: 0 };
+function taskResults(run: RunResult): TaskResult[] {
+  const t0 = run.trials?.[0];
+  if (t0?.task_results?.length) return t0.task_results;
+  // fall back to pass_vector (pre-DB runs): pass/fail only
+  return Object.entries(t0?.pass_vector ?? {}).map(([task, passed]) => ({ task, passed }));
+}
+
+function SubmissionDetail({ run, harness }: { run: RunResult; harness: import("@/lib/arena").HarnessFile[] | null }) {
+  const tasks = taskResults(run);
   const voided = run.validity?.voided;
-  const flags = run.anomaly_flags ?? [];
+
   return (
-    <>
+    <div className="wrap page-narrow">
+      <Link className="back" href="/">← Leaderboard</Link>
       <h2>
         {run.run_id} <span className="tag">{run.run_type}</span>{" "}
         <span className={`badge ${voided ? "void" : "ok"}`}>{voided ? "VOID" : "valid"}</span>
       </h2>
       <p className="muted" style={{ marginTop: 8 }}>
-        author <b>{run.author}</b>
-        {run.entry_name ? <> · entry <b>{run.entry_name}</b></> : null} · pi {run.pi_version ?? "?"} ·
+        by <b>{run.author}</b>
+        {run.entry_name ? <> · <b>{run.entry_name}</b></> : null} · pi {run.pi_version ?? "?"} ·
         passed <b>{run.median_pass_count}</b> · billed <b>{usd(run.median_billed_usd)}</b>
       </p>
-      <div className="grid">
-        {Object.entries(t0.pass_vector ?? {}).map(([task, ok]) => (
-          <span key={task} className={`cell ${ok ? "pass" : "fail"}`} title={task}>{task}</span>
-        ))}
-        {!Object.keys(t0.pass_vector ?? {}).length && <span className="muted">no per-task data</span>}
-      </div>
-      {flags.length > 0 && <p className="anom">⚠ {flags.length} anomaly flag(s)</p>}
-      <p className="muted" style={{ marginTop: 24 }}>
-        <a href={`${REPO}/blob/main/results/runs/${run.run_id}.json`}>Raw run JSON ↗</a>
+
+      <h3>Per-task result</h3>
+      <TaskBar tasks={tasks} />
+
+      <h3 style={{ marginTop: 28 }}>Where the compute went</h3>
+      <ModelUsage tasks={tasks} />
+
+      <h3 style={{ marginTop: 28 }}>The harness</h3>
+      <p className="muted" style={{ marginBottom: 12 }}>
+        Everything this entry added on top of vanilla pi — public, so others can learn from it.{" "}
+        <a href={`${REPO}/tree/main/submissions/${run.author}`} target="_blank" rel="noreferrer noopener">on GitHub ↗</a>
       </p>
-    </>
+      {harness ? <HarnessFiles files={harness} /> : <p className="muted">Harness files load once the submission is on the repo.</p>}
+
+      <p className="muted" style={{ marginTop: 28, fontSize: 13 }}>
+        Full pi transcripts (per task) land next — needs the runner to capture them.{" "}
+        <a href={`${REPO}/blob/main/results/runs/${run.run_id}.json`} target="_blank" rel="noreferrer noopener">Raw run JSON ↗</a>
+      </p>
+    </div>
   );
 }

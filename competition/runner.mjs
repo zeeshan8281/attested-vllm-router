@@ -10,7 +10,7 @@
 //   node competition/runner.mjs --type smoke|full|baseline --pr <n> --author <login> \
 //     --submission submissions/<login> [--model <slug>] [--out <dir>]
 import { existsSync, readFileSync, readdirSync, mkdirSync } from "node:fs";
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { loadConfig, assertRunnable, activeBenchmark, benchmarkSections } from "./scoring/config.mjs";
@@ -34,20 +34,44 @@ export function taskIdsFile(config) {
   return "competition/anti-abuse/task-ids.txt";
 }
 
-/** All scored task IDs for the active benchmark (full/baseline run their entirety; smoke uses
- *  the benchmark's smoke.tasks). Pass an explicit file to override (used by tests). */
+/** The complete modality-neutral scored pool for the active benchmark (terminal_bench's is
+ *  the 84-task list). full/baseline ranked runs use config.full.tasks; smoke uses the
+ *  benchmark's smoke.tasks. Pass an explicit file to override (used by tests). */
 export function allTaskIds(config, root = REPO_ROOT) {
   const rel = typeof config === "string" ? config : taskIdsFile(config);
   return readFileSync(join(root, rel), "utf8")
     .split("\n").map((s) => s.trim()).filter((s) => s && !s.startsWith("#"));
 }
 
-export function selectTasks(config, type, allTasks, taskOverride) {
+export function selectTasks(config, type, allTasks, taskOverride, taskSetOverride) {
+  if (taskOverride && taskSetOverride) throw new Error("--task and --task-set are mutually exclusive");
   if (taskOverride) {
     if (!allTasks.includes(taskOverride)) throw new Error(`unknown scored task: ${taskOverride}`);
     return [taskOverride];
   }
-  return type === "smoke" ? benchmarkSections(config).smoke.tasks : allTasks;
+  if (taskSetOverride) {
+    if (taskSetOverride !== "ranked-canary") throw new Error(`unknown task set: ${taskSetOverride}`);
+    if (activeBenchmark(config) === "harness_bench") {
+      throw new Error("--task-set ranked-canary is terminal_bench-only");
+    }
+    const selected = config.full.canary_tasks;
+    const unknown = selected.filter((task) => !allTasks.includes(task));
+    if (unknown.length) throw new Error(`configured task is outside the scored pool: ${unknown.join(", ")}`);
+    return selected;
+  }
+  if (type === "smoke") {
+    const selected = benchmarkSections(config).smoke.tasks;
+    const unknown = selected.filter((task) => !allTasks.includes(task));
+    if (unknown.length) throw new Error(`configured task is outside the scored pool: ${unknown.join(", ")}`);
+    return selected;
+  }
+  // harness_bench full/baseline scores its entire task pool (no bounded subset); terminal_bench
+  // uses the fixed ranked subset from config.full.tasks.
+  if (activeBenchmark(config) === "harness_bench") return allTasks;
+  const selected = config.full.tasks;
+  const unknown = selected.filter((task) => !allTasks.includes(task));
+  if (unknown.length) throw new Error(`configured task is outside the scored pool: ${unknown.join(", ")}`);
+  return selected;
 }
 
 export function planFor(config, type, baselineCap) {
@@ -89,9 +113,10 @@ export function nextAttempt(runsDir, type, pr) {
 /** Harbor CLI args for one trial (pure — the seam tests assert this exactly).
  *  The submission dir is mounted via the PI_SUBMISSION_DIR env var (see liveDeps.runTrial),
  *  not passed as a CLI flag, so it is not an argument here. */
-export function harborArgs({ dataset, tasks, model, outDir, concurrency }) {
+export function harborArgs({ dataset, tasks, model, outDir, concurrency, agentTimeoutMultiplier }) {
   const piModel = model.startsWith("openrouter/") ? model : `openrouter/${model}`;
   const args = ["run", "-d", dataset, "--agent-import-path", AGENT_IMPORT, "-m", piModel, "-n", String(concurrency), "-o", outDir];
+  if (agentTimeoutMultiplier != null) args.push("--agent-timeout-multiplier", String(agentTimeoutMultiplier));
   const datasetOrg = dataset.split("/", 1)[0];
   for (const t of tasks) args.push("-i", t.includes("/") ? t : `${datasetOrg}/${t}`);
   return args;
@@ -128,6 +153,73 @@ export function hbDockerArgs({ image, network, squidUrl, outMount, hbCmd }) {
   ];
 }
 
+/** Run a subprocess with a bounded wall clock. Harbor gets its own process group so
+ * timeout terminates the CLI and children; the caller then removes task containers
+ * created during this invocation. */
+export function spawnWithTimeout(command, args, { env, timeoutMs } = {}) {
+  return new Promise((resolve, reject) => {
+    const child = spawn(command, args, {
+      env,
+      stdio: ["ignore", "inherit", "inherit"],
+      detached: process.platform !== "win32",
+    });
+    let timedOut = false;
+    let forceTimer;
+    const timer = timeoutMs == null ? null : setTimeout(() => {
+      timedOut = true;
+      try {
+        if (process.platform === "win32") child.kill("SIGTERM");
+        else process.kill(-child.pid, "SIGTERM");
+      } catch {}
+      forceTimer = setTimeout(() => {
+        try {
+          if (process.platform === "win32") child.kill("SIGKILL");
+          else process.kill(-child.pid, "SIGKILL");
+        } catch {}
+      }, 10_000);
+      forceTimer.unref?.();
+    }, timeoutMs);
+    timer?.unref?.();
+    child.once("error", (error) => {
+      if (timer) clearTimeout(timer);
+      if (forceTimer) clearTimeout(forceTimer);
+      reject(error);
+    });
+    child.once("close", (code, signal) => {
+      if (timer) clearTimeout(timer);
+      if (forceTimer) clearTimeout(forceTimer);
+      if (timedOut) {
+        const error = new Error(`benchmark wall timeout after ${timeoutMs}ms`);
+        error.code = "BENCHMARK_WALL_TIMEOUT";
+        reject(error);
+      } else if (code !== 0) {
+        reject(new Error(`${command} exited ${code ?? signal}`));
+      } else resolve({ code, signal });
+    });
+  });
+}
+
+function dockerContainers() {
+  const r = spawnSync("docker", ["ps", "-aq"], { encoding: "utf8" });
+  if (r.status !== 0) {
+    console.error(`[runner] could not snapshot Docker containers: ${r.stderr?.trim() || r.status}`);
+    return null;
+  }
+  return new Set(r.stdout.split(/\s+/).filter(Boolean));
+}
+
+function removeNewContainers(before) {
+  // Never interpret a failed pre-trial snapshot as "there were no containers";
+  // doing so could remove the runner/proxies themselves after a transient error.
+  if (!(before instanceof Set)) return;
+  const after = dockerContainers();
+  if (!(after instanceof Set)) return;
+  const created = [...after].filter((id) => !before.has(id));
+  if (!created.length) return;
+  const r = spawnSync("docker", ["rm", "-f", ...created], { encoding: "utf8" });
+  if (r.status !== 0) console.error(`[runner] failed to remove timed-out containers: ${r.stderr?.trim() || r.status}`);
+}
+
 /** Read every pi transcript retained by Harbor's convention artifact directory. */
 export async function generationIdsFromHarborRun(runDir) {
   const ids = [];
@@ -159,10 +251,10 @@ export async function generationIdsFromHarborRun(runDir) {
  *   del(hash), now() -> ISO string
  * Returns the §7.1 run-result object (also written to results/runs/ by the CLI).
  */
-export async function runRun({ config, type, pr, author, submission, model, task, attempt = 1, baselineCap, deps }) {
+export async function runRun({ config, type, pr, author, submission, model, task, taskSet, attempt = 1, baselineCap, deps }) {
   assertRunnable(config, type);
   const allTasks = deps.allTasks ?? allTaskIds(config);
-  const tasks = selectTasks(config, type, allTasks, task);
+  const tasks = selectTasks(config, type, allTasks, task, taskSet);
   const { cap, trials: nTrials, capExempt } = planFor(config, type, baselineCap);
   const runModel = model || config.models.baseline_model;
   const runId = keyName(type, pr, attempt);
@@ -187,6 +279,7 @@ export async function runRun({ config, type, pr, author, submission, model, task
   // Reading them after deletion throws and would let the unspoofable gates silently no-op.
   let finalStatus = null;
   let gens = null;
+  let runFailure = null;
   let integrityReadFailed = false;
   try {
     for (let i = 0; i < nTrials; i++) {
@@ -206,11 +299,19 @@ export async function runRun({ config, type, pr, author, submission, model, task
       });
       prevCost = c.usage;
     }
+  } catch (error) {
+    runFailure = error;
+    console.error(`[runner] benchmark execution failed: ${error?.message ?? error}`);
+  }
+  try {
     // Final integrity reads — against the LIVE key, before teardown.
     finalStatus = await deps.cost(hash);
     // The key's generation records are the authoritative per-record source for the
     // allowlist check (spec §6.1.6 "every record's model ∈ allowlist").
-    const generationIds = trials.flatMap((trial) => trial.generation_ids);
+    const generationIds = [
+      ...trials.flatMap((trial) => trial.generation_ids),
+      ...(runFailure?.generationIds ?? []),
+    ];
     gens = deps.generations ? await deps.generations({ key, hash, generationIds, billedUsage: finalStatus.usage }) : null;
   } catch (error) {
     // FAIL CLOSED: if the authoritative reads throw (e.g. the key is gone), we cannot
@@ -218,13 +319,20 @@ export async function runRun({ config, type, pr, author, submission, model, task
     // self-reported / assumed-good data. (integrity.mjs also fails closed on empty input;
     // this is defense in depth so the runner never emits a scoring run it can't back.)
     integrityReadFailed = true;
-    console.error(`[runner] run or integrity read failed: ${error?.message ?? error}`);
+    console.error(`[runner] integrity read failed: ${error?.message ?? error}`);
   } finally {
     await deps.del(hash).catch(() => {});
   }
 
-  if (integrityReadFailed) {
-    return voidResult({ runId, type, pr, author, reason: "integrity-read-failed", now: deps.now, startedAt: deps.startedAt });
+  if (runFailure || integrityReadFailed) {
+    const reason = runFailure?.code === "BENCHMARK_WALL_TIMEOUT"
+      ? "benchmark-wall-timeout"
+      : runFailure ? "run-failed" : "integrity-read-failed";
+    return voidResult({
+      runId, type, pr, author, reason, now: deps.now, startedAt: deps.startedAt,
+      billedUsd: finalStatus?.usage,
+      generationIds: gens?.map((g) => g.id).filter(Boolean) ?? runFailure?.generationIds ?? [],
+    });
   }
 
   const integrity = checkIntegrity({
@@ -265,15 +373,23 @@ export async function runRun({ config, type, pr, author, submission, model, task
   return result;
 }
 
-function voidResult({ runId, type, pr, author, reason, now, startedAt }) {
+function voidResult({ runId, type, pr, author, reason, now, startedAt, billedUsd, generationIds = [] }) {
+  // A failed/timeout run still consumed real money. Preserve authoritative key
+  // usage so monthly budget accounting cannot be bypassed by forcing a void.
+  const hasBilledEvidence = Number.isFinite(Number(billedUsd));
   return buildRunResult({
     runId, runType: type, pr, author, startedAt: startedAt ?? now?.(), finishedAt: now?.(),
-    trials: [], validity: { voided: true, void_reason: reason },
+    trials: hasBilledEvidence ? [{
+      pass_vector: {}, pass_count: 0, n_errors: 1,
+      billed_usd: Number(Number(billedUsd).toFixed(4)), generation_ids: generationIds,
+      input_tokens: 0, output_tokens: 0, cache_read_tokens: 0,
+    }] : [],
+    validity: { voided: true, void_reason: reason },
   });
 }
 
 // ---- live deps (used by the CLI) ----
-function liveDeps({ mgmt, outRoot }) {
+function liveDeps({ mgmt, outRoot, concurrency, agentTimeoutMultiplier, wallTimeoutMs }) {
   return {
     now: () => new Date().toISOString(),
     mint: (name, cap) => mintKey(mgmt, name, cap),
@@ -282,7 +398,7 @@ function liveDeps({ mgmt, outRoot }) {
     generations: ({ key, generationIds, billedUsage }) => generationRecords(key, generationIds, billedUsage),
     runTrial: async (key, { tasks, model, submission, trialIndex }) => {
       const outDir = join(outRoot, `trial-${trialIndex}`);
-      const args = harborArgs({ dataset: loadConfig().benchmark.dataset, tasks, submission, model, outDir, concurrency: loadConfig().benchmark.concurrency });
+      const args = harborArgs({ dataset: loadConfig().benchmark.dataset, tasks, submission, model, outDir, concurrency, agentTimeoutMultiplier });
       // PYTHONPATH must include agent/ or harbor cannot resolve --agent-import-path pi_agent:PiAgent.
       const pythonPath = [join(REPO_ROOT, "agent"), process.env.PYTHONPATH].filter(Boolean).join(":");
       // Harbor starts participant-controlled task containers.  The management
@@ -292,8 +408,22 @@ function liveDeps({ mgmt, outRoot }) {
       // per-run inference key required by pi.
       const { OPENROUTER_MANAGEMENT_KEY: _managementKey, RESULTS_BOT_TOKEN: _resultsBotToken, ...harborParentEnv } = process.env;
       const env = { ...harborParentEnv, PYTHONPATH: pythonPath, OPENROUTER_API_KEY: key, PI_VENDOR_TARBALL: join(REPO_ROOT, "vendor/pi/pi.tgz"), PI_VENDOR_SHA256: loadConfig().pi.sha256, PI_SUBMISSION_DIR: submission || "" };
-      const r = spawnSync("harbor", args, { env, encoding: "utf8", stdio: ["ignore", "inherit", "inherit"] });
-      if (r.status !== 0) throw new Error(`harbor exited ${r.status}`);
+      const before = dockerContainers();
+      try {
+        await spawnWithTimeout("harbor", args, { env, timeoutMs: wallTimeoutMs });
+      } catch (error) {
+        if (error?.code === "BENCHMARK_WALL_TIMEOUT") {
+          removeNewContainers(before);
+          // Harbor may not have written its aggregate result, but completed agent
+          // ledgers are already durable. Attach their response IDs so the caller
+          // can reconcile partial billed usage before deleting the key.
+          try {
+            const runs = readdirSync(outDir).map((d) => join(outDir, d)).sort();
+            if (runs.length) error.generationIds = await generationIdsFromHarborRun(runs[runs.length - 1]);
+          } catch {}
+        }
+        throw error;
+      }
       // harbor writes <outDir>/<run>/result.json — find the newest
       const runs = readdirSync(outDir).map((d) => join(outDir, d)).sort();
       const runDir = runs[runs.length - 1];
@@ -393,6 +523,7 @@ async function main(argv) {
   const submission = get("--submission");
   const model = get("--model");
   const task = get("--task");
+  const taskSet = get("--task-set");
   const capArg = get("--cap-usd");
   const hasCapArg = args.includes("--cap-usd");
   if (hasCapArg && type !== "baseline") {
@@ -401,6 +532,14 @@ async function main(argv) {
   }
   if (task && type !== "baseline") {
     console.error("--task is permitted only for a manual baseline canary");
+    process.exit(2);
+  }
+  if (taskSet && type !== "baseline") {
+    console.error("--task-set is permitted only for a manual baseline load canary");
+    process.exit(2);
+  }
+  if (taskSet && taskSet !== "ranked-canary") {
+    console.error("--task-set must be ranked-canary");
     process.exit(2);
   }
   const baselineCap = hasCapArg ? Number(capArg) : undefined;
@@ -416,11 +555,20 @@ async function main(argv) {
 
   // Pick the benchmark backend's live deps. TB drives Harbor; HB spawns the pinned run
   // container on the egress-restricted network. Both share the mint/ledger/integrity seams.
+  // The bounded ranked protocol (concurrency / agent-timeout / wall clock) is terminal_bench's
+  // [full] tuning; HB manages its own concurrency inside the container.
+  const rankedProtocol = type !== "smoke";
   const backendDeps = activeBenchmark(config) === "harness_bench"
     ? hbLiveDeps({ mgmt, outRoot, config })
-    : liveDeps({ mgmt, outRoot });
+    : liveDeps({
+        mgmt,
+        outRoot,
+        concurrency: rankedProtocol ? config.full.concurrency : config.benchmark.concurrency,
+        agentTimeoutMultiplier: rankedProtocol ? config.full.agent_timeout_multiplier : undefined,
+        wallTimeoutMs: rankedProtocol ? config.full.wall_timeout_seconds * 1000 : undefined,
+      });
   const deps = { ...backendDeps, startedAt: new Date().toISOString(), priorRuns: readRuns(runsDir) };
-  const result = await runRun({ config, type, pr, author, submission, model, task, attempt, baselineCap, deps });
+  const result = await runRun({ config, type, pr, author, submission, model, task, taskSet, attempt, baselineCap, deps });
   const path = writeRun(runsDir, result);
   console.log(`[runner] ${type} → ${path}  pass=${result.median_pass_count} cost=$${result.median_billed_usd}`);
   if (type === "smoke") console.log(`[runner] smoke gate: ${result.smoke_gate?.pass ? "PASS" : "FAIL"} (${result.median_pass_count} vs ${benchmarkSections(config).smoke.gate})`);

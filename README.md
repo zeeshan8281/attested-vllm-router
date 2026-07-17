@@ -10,8 +10,8 @@ Make an AI coding agent **as cheap as possible without making it dumber.**
 - **Same harness for everyone:** a vanilla [`pi`](https://github.com/earendil-works/pi)
   CLI on OpenRouter. You may add plugins, skills, agent profiles, config — anything
   *except* modifying pi's source.
-- **Benchmark:** [Terminal-Bench 2.1](https://github.com/harbor-framework/terminal-bench-2-1)
-  (84-task modality-neutral subset), run under [Harbor](https://www.harborframework.com).
+- **Benchmark:** a fixed [32-task ranked subset](./docs/ranked-subset.md) of the
+  84-task modality-neutral Terminal-Bench 2.1 pool, run under [Harbor](https://www.harborframework.com).
 - **Baseline:** vanilla pi + `z-ai/glm-5.2`. Match/beat its pass count, then
   **lowest inference spend wins.**
 - **Score = the ledger.** Actual billed dollars from OpenRouter's generation records —
@@ -25,7 +25,7 @@ static checks + tripwire + LLM judge (Sonnet 4.6, blocks on suspicious+)
         ▼ clean
 smoke gate  — capped key → median-of-3 × 16 tasks → ledger → pass count ≥ gate
         ▼ pass (auto)
-full run    — capped key → 1 × 84 tasks → ledger → validity checks → results JSON
+ranked run  — capped key → 1 × 32 tasks at concurrency 16 → ledger → results JSON
         ▼
 leaderboard (static JSON) → web UI
 ```
@@ -35,14 +35,15 @@ leaderboard (static JSON) → web UI
 - **[`docs/implementation-spec.md`](./docs/implementation-spec.md)** — authoritative build
   spec: decision ledger (D1–D23), repo layout, work packages (WP1–12).
 - Companions: [`benchmark-cost-survey.md`](./docs/benchmark-cost-survey.md),
-  [`smoke-subset.md`](./docs/smoke-subset.md), [`ci-anti-abuse.md`](./docs/ci-anti-abuse.md).
+  [`smoke-subset.md`](./docs/smoke-subset.md), [`ranked-subset.md`](./docs/ranked-subset.md),
+  [`ci-anti-abuse.md`](./docs/ci-anti-abuse.md).
 - **[`competition/`](./competition)** — anti-abuse (tripwire + judge), scoring,
   ledger integration, and the benchmark runner.
 
 ## Build status
 
 All 12 work packages are implemented to the limit of what's possible without
-keys/hardware. The current Node suite contains **105 passing tests**; the Python
+keys/hardware. The current Node suite contains **110 passing tests**; the Python
 adapter has a separate pytest suite. Summary:
 
 | Area | State |
