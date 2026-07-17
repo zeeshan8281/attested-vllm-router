@@ -3,8 +3,10 @@
 //   node --test competition/scoring/harbor-results.test.mjs
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
-import { generationIdsFromPiOutput, parseHarborResult, taskNameOf } from "./harbor-results.mjs";
+import { readFileSync, writeFileSync, mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { generationIdsFromPiOutput, generationIdsFromPiOutputFile, parseHarborResult, taskNameOf } from "./harbor-results.mjs";
 
 const echo = JSON.parse(
   readFileSync(new URL("./fixtures/harbor-result-echo.json", import.meta.url)),
@@ -47,12 +49,25 @@ test("empty / malformed result → zeros, no throw", () => {
   assert.deepEqual(r.passVector, {});
 });
 
-test("pi output → distinct OpenRouter response ids", () => {
+function samplePiOutput() {
   const output = [
     "not json",
+    JSON.stringify({ type: "message_update", message: { role: "assistant", responseId: "gen-fake-update" } }),
+    JSON.stringify({ type: "message_end", message: { role: "toolResult", responseId: "gen-fake-tool" } }),
     JSON.stringify({ type: "message_end", message: { role: "assistant", responseId: "gen-1" } }),
     JSON.stringify({ type: "message_end", message: { role: "assistant", responseId: "gen-1" } }),
     JSON.stringify({ type: "message_end", message: { role: "assistant", responseId: "gen-2" } }),
   ].join("\n");
-  assert.deepEqual(generationIdsFromPiOutput(output), ["gen-1", "gen-2"]);
+  return output;
+}
+
+test("pi output → distinct final-assistant OpenRouter response ids", () => {
+  assert.deepEqual(generationIdsFromPiOutput(samplePiOutput()), ["gen-1", "gen-2"]);
+});
+
+test("pi output file is parsed incrementally with the same strict semantics", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "arena-pi-ledger-"));
+  const path = join(dir, "pi-output.jsonl");
+  writeFileSync(path, samplePiOutput());
+  assert.deepEqual(await generationIdsFromPiOutputFile(path), ["gen-1", "gen-2"]);
 });

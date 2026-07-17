@@ -6,6 +6,8 @@
 // Harbor emits pass/fail under stats.evals.<eval>.reward_stats.reward, mapping each
 // reward value (string) → the task instances that scored it. TB2 rewards are binary
 // (1.0 solved / 0.0 not). A task instance id is "<task-name>__<suffix>".
+import { createReadStream } from "node:fs";
+import { createInterface } from "node:readline";
 
 /** task instance id "fix-git__m84xLVm" → "fix-git" */
 export function taskNameOf(instanceId) {
@@ -19,10 +21,31 @@ export function generationIdsFromPiOutput(text) {
   const ids = [];
   const seen = new Set();
   for (const line of text.split("\n")) {
-    if (!line.trim()) continue;
-    let event;
-    try { event = JSON.parse(line); } catch { continue; }
-    const id = event?.message?.responseId;
+    const id = generationIdFromLine(line);
+    if (typeof id === "string" && id && !seen.has(id)) {
+      seen.add(id);
+      ids.push(id);
+    }
+  }
+  return ids;
+}
+
+function generationIdFromLine(line) {
+  if (!line.trim()) return null;
+  let event;
+  try { event = JSON.parse(line); } catch { return null; }
+  if (event?.type !== "message_end" || event?.message?.role !== "assistant") return null;
+  return event.message.responseId;
+}
+
+/** Stream ledger IDs from disk so even an explicitly enabled raw diagnostic log
+ * cannot force the runner to materialize the complete event stream in memory. */
+export async function generationIdsFromPiOutputFile(path) {
+  const ids = [];
+  const seen = new Set();
+  const lines = createInterface({ input: createReadStream(path), crlfDelay: Infinity });
+  for await (const line of lines) {
+    const id = generationIdFromLine(line);
     if (typeof id === "string" && id && !seen.has(id)) {
       seen.add(id);
       ids.push(id);

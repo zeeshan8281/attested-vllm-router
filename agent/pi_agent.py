@@ -10,6 +10,7 @@ from `pipeline/`; everything it needs arrives via env set by `runner.ts`:
     PI_VENDOR_SHA256     expected sha256 of that tarball (checksum gate, §6.2)
     PI_AGENT_ECHO=1      dry-run: skip the model call, emit a stub transcript
                          (key-free end-to-end plumbing test — WP2 acceptance)
+    PI_AGENT_RAW_EVENTS=1 local diagnostic: retain pi's unfiltered JSON events
 
 Forked from badlogic/pi-terminal-bench; the substantive change is D20 compliance:
 pi is installed from the vendored tarball only, never fetched from the npm registry.
@@ -42,6 +43,7 @@ _PROVIDER_KEYS = (
 )
 
 _CONTAINER_TARBALL = "/installed-agent/pi.tgz"
+_CONTAINER_EVENT_FILTER = "/installed-agent/filter-pi-output.mjs"
 
 
 class PiAgent(BaseInstalledAgent):
@@ -67,6 +69,10 @@ class PiAgent(BaseInstalledAgent):
         await environment.upload_file(
             source_path=Path(tarball),
             target_path=_CONTAINER_TARBALL,
+        )
+        await environment.upload_file(
+            source_path=Path(__file__).parent / "filter-pi-output.mjs",
+            target_path=_CONTAINER_EVENT_FILTER,
         )
         # Harbor 0.18 delegates installation to this method rather than rendering a
         # subclass template itself. Render the one checksum value explicitly so the
@@ -118,9 +124,6 @@ class PiAgent(BaseInstalledAgent):
         out = EnvironmentPaths.agent_dir
         session = out / "session.jsonl"
         json_out = out / "pi-output.jsonl"
-        # Harbor's convention directory is always retained with the trial artifact.
-        # Keep a second copy there so early pi/provider failures remain diagnosable.
-        artifact_out = "/logs/artifacts/pi-output.jsonl"
 
         if os.environ.get("PI_AGENT_ECHO") == "1":
             # Dry run: no model call, no key required. Emit one stub assistant event so
@@ -138,19 +141,24 @@ class PiAgent(BaseInstalledAgent):
                         }
                     )
                 )
-                + f" | tee {json_out} {artifact_out}"
+                + f" > {json_out}"
             )
         else:
-            run = (
-                f"pi --print --mode json --session {session} "
-                f"{model_args} {escaped} 2>&1 | tee {json_out} {artifact_out}"
-            )
+            pi = f"pi --print --mode json --session {session} {model_args} {escaped} 2>&1"
+            if os.environ.get("PI_AGENT_RAW_EVENTS") == "1":
+                # Opt-in local diagnostic only. The raw stream contains cumulative
+                # message snapshots and can grow quadratically for long responses.
+                run = f"{pi} | tee {json_out}"
+            else:
+                # Production default: keep the logical session transcript separately
+                # and retain only bounded ledger/failure metadata in pi-output.jsonl.
+                run = f"{pi} | node {_CONTAINER_EVENT_FILTER} | tee {json_out}"
 
         # The install script uses nvm because task images do not consistently ship
         # Node. Source it again for this fresh execution shell before invoking pi.
         nvm = 'export NVM_DIR="${NVM_DIR:-$HOME/.nvm}"; [ -s "$NVM_DIR/nvm.sh" ] && . "$NVM_DIR/nvm.sh"; '
         await self.exec_as_agent(
-            environment, command=f"mkdir -p {out} /logs/artifacts", env=env
+            environment, command=f"mkdir -p {out}", env=env
         )
         # tee must not turn a pi/provider failure into a successful agent step.
         await self.exec_as_agent(
@@ -175,21 +183,22 @@ class PiAgent(BaseInstalledAgent):
 
         n_in = n_out = n_cache = 0
         cost = 0.0
-        for line in json_out.read_text().splitlines():
-            line = line.strip()
-            if not line:
-                continue
-            try:
-                event = json.loads(line)
-            except json.JSONDecodeError:
-                continue
-            msg = event.get("message", {})
-            if event.get("type") == "message_end" and msg.get("role") == "assistant":
-                usage = msg.get("usage", {})
-                n_in += usage.get("input", 0)
-                n_out += usage.get("output", 0)
-                n_cache += usage.get("cacheRead", 0) + usage.get("cacheWrite", 0)
-                cost += usage.get("cost", {}).get("total", 0.0)
+        with json_out.open() as lines:
+            for line in lines:
+                line = line.strip()
+                if not line:
+                    continue
+                try:
+                    event = json.loads(line)
+                except json.JSONDecodeError:
+                    continue
+                msg = event.get("message", {})
+                if event.get("type") == "message_end" and msg.get("role") == "assistant":
+                    usage = msg.get("usage", {})
+                    n_in += usage.get("input", 0)
+                    n_out += usage.get("output", 0)
+                    n_cache += usage.get("cacheRead", 0) + usage.get("cacheWrite", 0)
+                    cost += usage.get("cost", {}).get("total", 0.0)
 
         context.n_input_tokens = n_in
         context.n_output_tokens = n_out

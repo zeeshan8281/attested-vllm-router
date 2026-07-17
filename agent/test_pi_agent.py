@@ -7,6 +7,8 @@ validated separately — see README.md.
 """
 
 import asyncio
+import json
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -65,7 +67,9 @@ def test_run_command_shape(tmp_path, monkeypatch):
     assert "fix the failing test" in run["command"]  # instruction passed through (quoted)
     assert run["env"].get("OPENROUTER_API_KEY") == "sk-test"
     assert "set -o pipefail" in run["command"]
-    assert "/logs/artifacts/pi-output.jsonl" in run["command"]
+    assert "/installed-agent/filter-pi-output.mjs" in run["command"]
+    assert "| tee /logs/agent/pi-output.jsonl" in run["command"]
+    assert "/logs/artifacts/pi-output.jsonl" not in run["command"]
 
 
 def test_echo_mode_needs_no_model_or_key(tmp_path, monkeypatch):
@@ -78,6 +82,68 @@ def test_echo_mode_needs_no_model_or_key(tmp_path, monkeypatch):
     assert "pi --print" not in run          # no real agent invocation
     assert "message_end" in run             # emits a stub transcript event
     assert "pi-output.jsonl" in run         # still writes the ledger file plumbing
+
+
+def test_raw_event_mode_is_explicit_opt_in(tmp_path, monkeypatch):
+    monkeypatch.setenv("OPENROUTER_API_KEY", "sk-test")
+    monkeypatch.setenv("PI_AGENT_RAW_EVENTS", "1")
+    a = _agent(tmp_path, model_name="openrouter/z-ai/glm-5.2")
+    env = _Environment()
+    asyncio.run(a.run("anything", env, None))
+    run = env.calls[-1]["command"]
+    assert "filter-pi-output.mjs" not in run
+    assert "| tee /logs/agent/pi-output.jsonl" in run
+
+
+def test_event_filter_keeps_only_bounded_ledger_and_diagnostics():
+    events = [
+        json.dumps(
+            {
+                "type": "message_update",
+                "message": {"role": "assistant", "content": "x" * 100_000},
+            }
+        ),
+        json.dumps(
+            {
+                "type": "message_end",
+                "message": {
+                    "role": "assistant",
+                    "responseId": "gen-1",
+                    "provider": "openrouter",
+                    "model": "z-ai/glm-5.2",
+                    "usage": {"input": 12, "output": 3},
+                    "content": "must not be retained",
+                },
+            }
+        ),
+        "provider failed before emitting json",
+    ]
+    result = subprocess.run(
+        ["node", str(HERE / "filter-pi-output.mjs")],
+        input="\n".join(events) + "\n",
+        text=True,
+        capture_output=True,
+        check=True,
+    )
+    retained = [json.loads(line) for line in result.stdout.splitlines()]
+    assert retained == [
+        {
+            "type": "message_end",
+            "message": {
+                "role": "assistant",
+                "responseId": "gen-1",
+                "provider": "openrouter",
+                "model": "z-ai/glm-5.2",
+                "usage": {"input": 12, "output": 3},
+            },
+        },
+        {
+            "type": "diagnostic",
+            "source_type": "non-json",
+            "text": "provider failed before emitting json",
+            "truncated": False,
+        },
+    ]
 
 
 def test_install_template_is_vendored_only():
@@ -109,6 +175,8 @@ def test_install_uses_verified_checksum(tmp_path, monkeypatch):
     asyncio.run(_agent(tmp_path).install(env))
 
     assert env.uploads[0]["source_path"] == blob
+    assert env.uploads[1]["source_path"].name == "filter-pi-output.mjs"
+    assert env.uploads[1]["target_path"] == "/installed-agent/filter-pi-output.mjs"
     assert expected in env.calls[-1]["command"]
     assert "{{ vendor_sha256 }}" not in env.calls[-1]["command"]
 

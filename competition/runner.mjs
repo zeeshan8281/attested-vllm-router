@@ -15,7 +15,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { loadConfig, assertRunnable } from "./scoring/config.mjs";
 import { mintKey, keyStatus, deleteKey, generationRecords } from "./scoring/openrouter.mjs";
-import { generationIdsFromPiOutput, parseHarborResult } from "./scoring/harbor-results.mjs";
+import { generationIdsFromPiOutputFile, parseHarborResult } from "./scoring/harbor-results.mjs";
 import { checkIntegrity, expandLedgerAllowlist } from "./scoring/integrity.mjs";
 import { budgetCheck, readRuns } from "./scoring/budget.mjs";
 import { aggregate, smokeGate } from "./scoring/score.mjs";
@@ -79,19 +79,22 @@ export function harborArgs({ dataset, tasks, model, outDir, concurrency }) {
 }
 
 /** Read every pi transcript retained by Harbor's convention artifact directory. */
-export function generationIdsFromHarborRun(runDir) {
+export async function generationIdsFromHarborRun(runDir) {
   const ids = [];
   const seen = new Set();
   for (const entry of readdirSync(runDir, { withFileTypes: true })) {
     if (!entry.isDirectory()) continue;
     const taskDir = join(runDir, entry.name);
     const candidates = [
+      // Legacy runs wrote the same unfiltered event stream twice. Keep the
+      // artifact path as a read-compatible fallback; new runs retain only the
+      // bounded agent ledger file alongside pi's logical session transcript.
       join(taskDir, "artifacts", "logs", "artifacts", "pi-output.jsonl"),
       join(taskDir, "agent", "pi-output.jsonl"),
     ];
     const transcript = candidates.find((path) => existsSync(path));
     if (!transcript) continue;
-    for (const id of generationIdsFromPiOutput(readFileSync(transcript, "utf8"))) {
+    for (const id of await generationIdsFromPiOutputFile(transcript)) {
       if (!seen.has(id)) { seen.add(id); ids.push(id); }
     }
   }
@@ -222,7 +225,7 @@ function liveDeps({ mgmt, outRoot }) {
     del: (hash) => deleteKey(mgmt, hash),
     cost: async (hash) => { const s = await keyStatus(mgmt, hash); return { usage: s.usage, byok_usage: s.byok_usage }; },
     generations: ({ key, generationIds, billedUsage }) => generationRecords(key, generationIds, billedUsage),
-    runTrial: (key, { tasks, model, submission, trialIndex }) => {
+    runTrial: async (key, { tasks, model, submission, trialIndex }) => {
       const outDir = join(outRoot, `trial-${trialIndex}`);
       const args = harborArgs({ dataset: loadConfig().benchmark.dataset, tasks, submission, model, outDir, concurrency: loadConfig().benchmark.concurrency });
       // PYTHONPATH must include agent/ or harbor cannot resolve --agent-import-path pi_agent:PiAgent.
@@ -241,7 +244,7 @@ function liveDeps({ mgmt, outRoot }) {
       const runDir = runs[runs.length - 1];
       return {
         harborResult: JSON.parse(readFileSync(join(runDir, "result.json"), "utf8")),
-        generationIds: generationIdsFromHarborRun(runDir),
+        generationIds: await generationIdsFromHarborRun(runDir),
       };
     },
   };
