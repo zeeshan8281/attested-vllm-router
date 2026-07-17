@@ -1,4 +1,4 @@
-# checks.yml — Stage 1: static checks + LLM judge on every PR push (spec §5).
+# checks.yml — Stage 1: static checks on every PR; LLM judge on submissions (spec §5).
 #
 # Two jobs:
 #   static  — runs on pull_request. Checks out the PR merge ref and runs the
@@ -10,10 +10,9 @@
 #             NEVER checks out or executes PR code — it fetches the diff via the
 #             GitHub API and feeds only that text to judge.mjs (spec §3).
 #
-# Both must pass for smoke.yml to run. The judge blocks on `suspicious` and
-# `violation` (spec §5.3/D12); `clean` proceeds. Block reason is surfaced via a
-# check run, a sticky PR comment, and a PR label — judge.mjs emits the detail,
-# these steps route it (spec §5.3).
+# Submission PRs need both checks to pass for smoke.yml to run. The judge blocks
+# on `suspicious` and `violation` (spec §5.3/D12); `clean` proceeds. Maintenance
+# PRs receive a no-op successful judge check without an LLM call.
 name: checks
 
 on:
@@ -55,25 +54,37 @@ jobs:
           node-version: "22"
 
       - name: Compute PR diff
+        id: paths
         run: |
+          set -euo pipefail
           BASE="${{ github.event.pull_request.base.sha }}"
           git diff "${BASE}"...HEAD > "$RUNNER_TEMP/pr.diff"
+          HAS_SUBMISSION=false
+          HAS_OTHER=false
+          while IFS= read -r FILE; do
+            if [[ "$FILE" == submissions/* ]]; then
+              HAS_SUBMISSION=true
+            else
+              HAS_OTHER=true
+            fi
+          done < <(git diff --name-only "${BASE}"...HEAD)
+          echo "has_submission=$HAS_SUBMISSION" >> "$GITHUB_OUTPUT"
+          echo "has_other=$HAS_OTHER" >> "$GITHUB_OUTPUT"
 
-      # Participant PRs are submission-only: path-containment (including
-      # vendored-pi immutability, D20), manifest + size caps, and tripwire all
-      # fail closed. An OWNER may change trusted competition infrastructure; for
-      # those maintenance PRs, keep the required `static` check meaningful by
-      # running the full local Node suite instead. Do not broaden this bypass to
-      # MEMBER/COLLABORATOR: their PRs remain submission-only.
+      # Any PR touching submissions/ is a participant PR, including an OWNER's.
+      # Path containment therefore has no association-based bypass: a submission
+      # cannot smuggle changes to the evaluator or workflow in the same PR.
       - name: Static checks + tripwire
-        if: github.event.pull_request.author_association != 'OWNER'
+        if: steps.paths.outputs.has_submission == 'true'
         run: |
           node competition/anti-abuse/checks.mjs \
             --diff "$RUNNER_TEMP/pr.diff" \
             --author "${{ github.event.pull_request.user.login }}"
 
       - name: Trusted-maintainer static suite
-        if: github.event.pull_request.author_association == 'OWNER'
+        if: >-
+          steps.paths.outputs.has_submission != 'true' &&
+          github.event.pull_request.author_association == 'OWNER'
         run: |
           node --test \
             competition/*.test.mjs \
@@ -82,10 +93,82 @@ jobs:
             kit/*.test.mjs \
             web/render.test.mjs
 
+      # Preserve the existing policy that non-owner PRs are submissions only.
+      - name: Reject non-submission contributor PR
+        if: >-
+          steps.paths.outputs.has_submission != 'true' &&
+          github.event.pull_request.author_association != 'OWNER'
+        run: |
+          echo "Contributor PRs must change only submissions/<github-login>/." >&2
+          exit 1
+
+  # Classify paths from API metadata before granting access to the judge's
+  # environment. This keeps maintenance PRs away from the LLM secret and emits a
+  # terminal harness-judge result so a required check does not remain Expected.
+  classify-for-judge:
+    if: github.event_name == 'pull_request_target'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+      checks: write
+    outputs:
+      submission_only: ${{ steps.paths.outputs.submission_only }}
+    steps:
+      - name: Classify changed paths
+        id: paths
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          HAS_SUBMISSION=false
+          HAS_OTHER=false
+          while IFS= read -r FILE; do
+            if [[ "$FILE" == submissions/* ]]; then
+              HAS_SUBMISSION=true
+            else
+              HAS_OTHER=true
+            fi
+          done < <(gh api --paginate \
+            "repos/${{ github.repository }}/pulls/${{ github.event.pull_request.number }}/files?per_page=100" \
+            --jq '.[].filename')
+          if [ "$HAS_SUBMISSION" = true ] && [ "$HAS_OTHER" = false ]; then
+            SUBMISSION_ONLY=true
+          else
+            SUBMISSION_ONLY=false
+          fi
+          echo "has_submission=$HAS_SUBMISSION" >> "$GITHUB_OUTPUT"
+          echo "has_other=$HAS_OTHER" >> "$GITHUB_OUTPUT"
+          echo "submission_only=$SUBMISSION_ONLY" >> "$GITHUB_OUTPUT"
+
+      - name: Publish non-submission judge result
+        if: steps.paths.outputs.submission_only != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ "${{ steps.paths.outputs.has_submission }}" = "true" ]; then
+            CONCLUSION="failure"
+            TITLE="Harness judge: mixed changes blocked"
+            SUMMARY="This PR changes submissions/ and other repository paths. Submission PRs must contain only files under submissions/<github-login>/."
+          else
+            CONCLUSION="success"
+            TITLE="Harness judge: not a submission"
+            SUMMARY="No files under submissions/ changed, so the submission judge was not run."
+          fi
+          gh api "repos/${{ github.repository }}/check-runs" -X POST \
+            -f name="harness-judge" \
+            -f head_sha="${{ github.event.pull_request.head.sha }}" \
+            -f status="completed" \
+            -f conclusion="$CONCLUSION" \
+            -f output[title]="$TITLE" \
+            -f output[summary]="$SUMMARY"
+
   # ── §5.2 LLM judge — reads the diff via API, NEVER checks out PR code ────────
   judge:
+    needs: classify-for-judge
     if: >-
       github.event_name == 'pull_request_target' &&
+      needs.classify-for-judge.outputs.submission_only == 'true' &&
       (github.event.action != 'labeled' || github.event.label.name == 'judge-override')
     runs-on: ubuntu-latest
     # Secrets live in the eval-runner environment (spec §3).
@@ -124,9 +207,18 @@ jobs:
         env:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
         run: |
+          # A suspicious/violation verdict intentionally exits 1. Preserve its
+          # JSON so the surfacing and documented override steps below can make
+          # the policy decision; genuine execution failures still fail here.
+          set +e
           node competition/anti-abuse/judge.mjs \
             --diff "$RUNNER_TEMP/pr.diff" --json \
             > "$RUNNER_TEMP/verdict.json"
+          JUDGE_EXIT="$?"
+          set -e
+          if [ "$JUDGE_EXIT" -ne 0 ] && [ ! -s "$RUNNER_TEMP/verdict.json" ]; then
+            exit "$JUDGE_EXIT"
+          fi
           cat "$RUNNER_TEMP/verdict.json"
           VERDICT="$(node -e 'process.stdout.write(require(process.env.RUNNER_TEMP+"/verdict.json").verdict||"")')"
           echo "verdict=$VERDICT" >> "$GITHUB_OUTPUT"

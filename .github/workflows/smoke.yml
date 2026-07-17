@@ -1,8 +1,9 @@
 # smoke.yml — Stage 2: smoke gate on the self-hosted eval runner (spec §6).
 #
-# Gated behind checks.yml — BOTH the `static` job (pull_request run) AND the
-# `harness-judge` check run (pull_request_target run) must have concluded success
-# for the PR head SHA before any paid/self-hosted work starts. See the `gate` job.
+# Gated behind checks.yml — for submission-only PRs, BOTH the `static` job
+# (pull_request run) AND the `harness-judge` check run (pull_request_target run)
+# must have concluded success before paid/self-hosted work starts. Maintenance
+# PRs stop after the lightweight gate, and mixed PRs fail closed.
 #
 # WHY A DEDICATED GATE JOB (SEC C1): checks.yml runs the SAME file on both
 # `pull_request` (→ `static` only) and `pull_request_target` (→ `judge` only), so
@@ -68,6 +69,7 @@ jobs:
       pr: ${{ steps.ctx.outputs.pr }}
       author: ${{ steps.ctx.outputs.author }}
       head_sha: ${{ steps.ctx.outputs.head_sha }}
+      submission_only: ${{ steps.ctx.outputs.submission_only }}
     steps:
       # Resolve PR + author + the head SHA we will gate on. For workflow_run the
       # triggering run's head_sha IS the PR head commit; for workflow_dispatch we
@@ -91,14 +93,33 @@ jobs:
             echo "Could not resolve PR/head SHA — failing closed." >&2
             exit 1
           fi
+          HAS_SUBMISSION=false
+          HAS_OTHER=false
+          while IFS= read -r FILE; do
+            if [[ "$FILE" == submissions/* ]]; then
+              HAS_SUBMISSION=true
+            else
+              HAS_OTHER=true
+            fi
+          done < <(gh api --paginate \
+            "repos/${{ github.repository }}/pulls/$PR/files?per_page=100" \
+            --jq '.[].filename')
+          if [ "$HAS_SUBMISSION" = true ] && [ "$HAS_OTHER" = true ]; then
+            echo "Submission PR also changes paths outside submissions/ — failing closed." >&2
+            exit 1
+          fi
+          SUBMISSION_ONLY=false
+          if [ "$HAS_SUBMISSION" = true ]; then SUBMISSION_ONLY=true; fi
           echo "pr=$PR"           >> "$GITHUB_OUTPUT"
           echo "author=$AUTHOR"   >> "$GITHUB_OUTPUT"
           echo "head_sha=$HEAD_SHA" >> "$GITHUB_OUTPUT"
+          echo "submission_only=$SUBMISSION_ONLY" >> "$GITHUB_OUTPUT"
           echo "Gating PR #$PR ($AUTHOR) at $HEAD_SHA"
 
       # 1. harness-judge check run MUST be completed+success for this head SHA.
       #    (Created by the pull_request_target `judge` job in checks.yml.)
       - name: Verify judge verdict (fail closed)
+        if: steps.ctx.outputs.submission_only == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -126,6 +147,7 @@ jobs:
       #    the workflow_dispatch path where there is no trigger run, this is the
       #    real check. Look the run up by head_sha + event and inspect its jobs.
       - name: Verify static checks (fail closed)
+        if: steps.ctx.outputs.submission_only == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -151,6 +173,7 @@ jobs:
 
   smoke:
     needs: gate
+    if: needs.gate.outputs.submission_only == 'true'
     # Where eval jobs land is a repo variable so the flip to the eval box is a
     # settings change, not a commit. Unset/default → GitHub-hosted (interim,
     # maintainer-approved via the eval-runner environment protection rule; NO
