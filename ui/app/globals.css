@@ -219,6 +219,7 @@ table.board .num, table.board th.num { text-align: right; font-family: var(--fon
   width: 22px; height: 22px; border-radius: var(--radius-full);
   font-weight: 700; color: #fff;
 }
+.rank--1 { background: linear-gradient(160deg, #f7d774, #d4a017); }
 
 .user-cell { display: flex; align-items: center; gap: 12px; }
 .user-cell__avatar {
