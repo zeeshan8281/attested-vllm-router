@@ -34,8 +34,14 @@ export function selectTasks(config, type, allTasks) {
   return type === "smoke" ? config.smoke.tasks : allTasks;
 }
 
-export function planFor(config, type) {
-  const cap = type === "full" || type === "baseline" ? config.full.cap_usd : config.smoke.cap_usd;
+export function planFor(config, type, baselineCap) {
+  // A baseline is a trusted, manual calibration job. It is exempt from the
+  // contributor budget but still receives a hard per-key limit. The explicit
+  // override lets that one probe finish even when the deliberately tight
+  // participant full-run cap would be insufficient.
+  const cap = type === "baseline"
+    ? (baselineCap ?? config.full.cap_usd)
+    : type === "full" ? config.full.cap_usd : config.smoke.cap_usd;
   const trials = type === "smoke" ? config.smoke.trials : config.full.trials;
   return { cap, trials, capExempt: type === "baseline" };
 }
@@ -74,11 +80,11 @@ export function harborArgs({ dataset, tasks, model, outDir, concurrency }) {
  *   del(hash), now() -> ISO string
  * Returns the §7.1 run-result object (also written to results/runs/ by the CLI).
  */
-export async function runRun({ config, type, pr, author, submission, model, attempt = 1, deps }) {
+export async function runRun({ config, type, pr, author, submission, model, attempt = 1, baselineCap, deps }) {
   assertRunnable(config, type);
   const allTasks = deps.allTasks ?? allTaskIds();
   const tasks = selectTasks(config, type, allTasks);
-  const { cap, trials: nTrials, capExempt } = planFor(config, type);
+  const { cap, trials: nTrials, capExempt } = planFor(config, type, baselineCap);
   const runModel = model || config.models.baseline_model;
   const runId = keyName(type, pr, attempt);
 
@@ -218,6 +224,17 @@ async function main(argv) {
   const author = get("--author", "_baseline");
   const submission = get("--submission");
   const model = get("--model");
+  const capArg = get("--cap-usd");
+  const hasCapArg = args.includes("--cap-usd");
+  if (hasCapArg && type !== "baseline") {
+    console.error("--cap-usd is permitted only for a manual baseline probe");
+    process.exit(2);
+  }
+  const baselineCap = hasCapArg ? Number(capArg) : undefined;
+  if (hasCapArg && (!Number.isFinite(baselineCap) || baselineCap <= 0)) {
+    console.error("--cap-usd must be a positive number");
+    process.exit(2);
+  }
   const runsDir = join(REPO_ROOT, "results", "runs");
   // Real attempt number so re-running a PR writes a NEW file instead of overwriting the
   // prior attempt (M2). A fixed run_id would let monthlySpend see only the latest attempt.
@@ -225,7 +242,7 @@ async function main(argv) {
   const outRoot = get("--out", join(REPO_ROOT, "results", "harbor", `${type}-pr${pr ?? 0}-a${attempt}`));
 
   const deps = { ...liveDeps({ mgmt, outRoot }), startedAt: new Date().toISOString(), priorRuns: readRuns(runsDir) };
-  const result = await runRun({ config, type, pr, author, submission, model, attempt, deps });
+  const result = await runRun({ config, type, pr, author, submission, model, attempt, baselineCap, deps });
   const path = writeRun(runsDir, result);
   console.log(`[runner] ${type} → ${path}  pass=${result.median_pass_count} cost=$${result.median_billed_usd}`);
   if (type === "smoke") console.log(`[runner] smoke gate: ${result.smoke_gate?.pass ? "PASS" : "FAIL"} (${result.median_pass_count} vs ${config.smoke.gate})`);

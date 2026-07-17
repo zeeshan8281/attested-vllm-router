@@ -8,9 +8,36 @@ This is the one-PR procedure that fills them.
 ## Prerequisite
 An **OpenRouter management key** (`OPENROUTER_MANAGEMENT_KEY`) and a provisioned eval box
 (or a local run with Docker + harbor, see `competition/LOCAL_SETUP.md`). The baseline run
-is **cap-exempt** (D2) — `runner.mjs` skips the budget/cap gate for `--type baseline`.
+is **monthly-budget-exempt** (D2), but still mints an explicitly capped OpenRouter key.
 
 ## 1. Run the probe
+
+### Recommended: the dedicated eval runner
+
+On the **Actions → baseline-probe → Run workflow** screen, select the default branch,
+select a hard spend cap, check the confirmation box, and run it. The workflow is
+manual-only, targets exactly the `self-hosted` + `eval` runner labels, and uses the protected `eval-runner`
+environment for `OPENROUTER_MANAGEMENT_KEY`. It checks out only trusted default-branch
+code and runs vanilla pi with `models.baseline_model` (currently Kimi K3).
+
+When it finishes, download the `baseline-probe-<run id>` artifact. It contains:
+
+- `results/runs/pr0-baseline-a<N>.json` — the workflow-produced run evidence;
+- `baseline-calibration.json` — the full and smoke pass counts plus the two proposed
+  frozen values.
+
+The workflow derives the smoke count from the full probe's pass vector, so it does not
+need a second paid smoke run. It deliberately does **not** push to `main`; freeze the
+numbers in the separately reviewed PR described below.
+
+The selected cap is enforced server-side by the OpenRouter key. Baselines are exempt
+from the contributor monthly budget, but are never unlimited: the workflow offers
+`$25`, `$50` (default), or `$100`. Select the smallest amount you expect will let the
+89-task Kimi K3 run finish; a cap exhaustion is preserved as evidence but cannot safely
+freeze the thresholds.
+
+### Local fallback
+
 ```bash
 OPENROUTER_MANAGEMENT_KEY=sk-or-... \
   node competition/runner.mjs --type baseline --author _baseline

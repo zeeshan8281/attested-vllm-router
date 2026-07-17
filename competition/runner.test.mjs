@@ -37,6 +37,7 @@ test("selectTasks / planFor / keyName", () => {
   assert.deepEqual(selectTasks(c, "full", ["a", "b", "c"]), ["a", "b", "c"]);
   assert.deepEqual(planFor(c, "smoke"), { cap: 1.5, trials: 3, capExempt: false });
   assert.deepEqual(planFor(c, "baseline"), { cap: 10, trials: 1, capExempt: true });
+  assert.deepEqual(planFor(c, "baseline", 50), { cap: 50, trials: 1, capExempt: true });
   assert.equal(keyName("smoke", 42), "pr42-smoke-a1");
 });
 

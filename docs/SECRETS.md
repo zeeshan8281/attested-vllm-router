@@ -41,8 +41,10 @@ network), so it is only acceptable maintainer-gated:
    is correct for the maintainer-only interim; when opening to the public,
    either lift the rule (box mode) or move the judge key to its own
    unprotected environment.
-2. Spend stays bounded regardless: every run mints a key hard-capped at
-   $1.50 (smoke) / $10 (full/baseline), enforced server-side by OpenRouter.
+2. Spend stays bounded regardless: participant runs mint a key hard-capped at
+   $1.50 (smoke) / $10 (full). The manual `baseline-probe` workflow requires a
+   maintainer-selected, server-side OpenRouter cap ($25/$50/$100) for its one
+   calibration key.
 
 When the box is up, set the repo **variable** `EVAL_RUNS_ON` to
 `["self-hosted","eval"]` (Settings → Secrets and variables → Actions →
