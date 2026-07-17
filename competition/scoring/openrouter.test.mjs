@@ -1,9 +1,9 @@
-// Tests for the OpenRouter ledger parsing (fail-closed money fields + pagination).
+// Tests for the OpenRouter ledger parsing (fail-closed money fields + response ids).
 // Run: node --test competition/scoring/openrouter.test.mjs
 // fetch is mocked via globalThis so no live key / network is needed.
 import { test, afterEach } from "node:test";
 import assert from "node:assert/strict";
-import { keyStatus, keyGenerations, selfKeyUsage } from "./openrouter.mjs";
+import { generationRecords, keyStatus, selfKeyUsage } from "./openrouter.mjs";
 
 const realFetch = globalThis.fetch;
 afterEach(() => { globalThis.fetch = realFetch; });
@@ -38,32 +38,29 @@ test("C4: selfKeyUsage fails closed on a missing usage field", async () => {
   await assert.rejects(() => selfKeyUsage("sk-inf"), /usage/);
 });
 
-test("C4: keyGenerations fails closed if a record's total_cost is non-numeric", async () => {
-  globalThis.fetch = async () => jsonResponse({ data: [{ id: "g1", model: "z-ai/glm-5.2", total_cost: "free" }] });
-  await assert.rejects(() => keyGenerations("mgmt", "h1"), /total_cost.*not a finite number/);
+test("C4: generationRecords fails closed if a record's total_cost is non-numeric", async () => {
+  globalThis.fetch = async () => jsonResponse({ data: { id: "g1", model: "z-ai/glm-5.2", total_cost: "free" } });
+  await assert.rejects(() => generationRecords("sk-inf", ["g1"], 0), /total_cost.*not a finite number/);
 });
 
-test("H2: keyGenerations follows the cursor across pages (later records not dropped)", async () => {
-  const pages = [
-    { data: [{ id: "g1", model: "z-ai/glm-5.2", total_cost: 1 }], next_cursor: "c2" },
-    { data: [{ id: "g2", model: "openai/gpt-5", total_cost: 2 }], next_cursor: null }, // page 2 has an off-allowlist record
-  ];
+test("H2: generationRecords resolves every distinct pi response id", async () => {
   const seen = [];
-  globalThis.fetch = async (url) => {
+  globalThis.fetch = async (url, options) => {
     seen.push(url);
-    const hasCursor = url.includes("cursor=");
-    return jsonResponse(pages[hasCursor ? 1 : 0]);
+    assert.equal(options.headers.authorization, "Bearer sk-inf");
+    const id = new URL(url).searchParams.get("id");
+    return jsonResponse({ data: { id, model: id === "g2" ? "openai/gpt-5" : "z-ai/glm-5.2", total_cost: id === "g2" ? 2 : 1, is_byok: false } });
   };
-  const rows = await keyGenerations("mgmt", "h1");
-  assert.deepEqual(rows.map((r) => r.id), ["g1", "g2"]); // both pages pulled
+  const rows = await generationRecords("sk-inf", ["g1", "g2", "g1"], 3);
+  assert.deepEqual(rows.map((r) => r.id), ["g1", "g2"]);
   assert.equal(seen.length, 2);
-  assert.ok(seen[1].includes("cursor=c2"));
+  assert.ok(seen[1].includes("id=g2"));
 });
 
-test("H2: keyGenerations stops after one page when no cursor is returned", async () => {
-  let calls = 0;
-  globalThis.fetch = async () => { calls++; return jsonResponse({ data: [{ id: "g1", model: "z-ai/glm-5.2", total_cost: 1 }] }); };
-  const rows = await keyGenerations("mgmt", "h1");
-  assert.equal(rows.length, 1);
-  assert.equal(calls, 1);
+test("H2: generationRecords fails closed when transcript ids omit billed usage", async () => {
+  globalThis.fetch = async () => jsonResponse({ data: { id: "g1", model: "z-ai/glm-5.2", total_cost: 1 } });
+  await assert.rejects(
+    () => generationRecords("sk-inf", ["g1"], 1.5),
+    /generation costs 1 do not match key usage 1.5/,
+  );
 });

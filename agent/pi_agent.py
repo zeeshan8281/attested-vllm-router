@@ -118,6 +118,9 @@ class PiAgent(BaseInstalledAgent):
         out = EnvironmentPaths.agent_dir
         session = out / "session.jsonl"
         json_out = out / "pi-output.jsonl"
+        # Harbor's convention directory is always retained with the trial artifact.
+        # Keep a second copy there so early pi/provider failures remain diagnosable.
+        artifact_out = "/logs/artifacts/pi-output.jsonl"
 
         if os.environ.get("PI_AGENT_ECHO") == "1":
             # Dry run: no model call, no key required. Emit one stub assistant event so
@@ -135,19 +138,24 @@ class PiAgent(BaseInstalledAgent):
                         }
                     )
                 )
-                + f" | tee {json_out}"
+                + f" | tee {json_out} {artifact_out}"
             )
         else:
             run = (
                 f"pi --print --mode json --session {session} "
-                f"{model_args} {escaped} 2>&1 | tee {json_out}"
+                f"{model_args} {escaped} 2>&1 | tee {json_out} {artifact_out}"
             )
 
         # The install script uses nvm because task images do not consistently ship
         # Node. Source it again for this fresh execution shell before invoking pi.
         nvm = 'export NVM_DIR="${NVM_DIR:-$HOME/.nvm}"; [ -s "$NVM_DIR/nvm.sh" ] && . "$NVM_DIR/nvm.sh"; '
-        await self.exec_as_agent(environment, command=f"mkdir -p {out}", env=env)
-        await self.exec_as_agent(environment, command=nvm + run, env=env)
+        await self.exec_as_agent(
+            environment, command=f"mkdir -p {out} /logs/artifacts", env=env
+        )
+        # tee must not turn a pi/provider failure into a successful agent step.
+        await self.exec_as_agent(
+            environment, command=nvm + "set -o pipefail; " + run, env=env
+        )
 
     def _parse_model_name(self, model_name: str) -> tuple[str, str]:
         """Harbor `provider/model` -> pi (provider, model). Split once, so

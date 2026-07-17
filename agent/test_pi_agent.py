@@ -64,6 +64,8 @@ def test_run_command_shape(tmp_path, monkeypatch):
     assert "--provider openrouter --model z-ai/glm-5.2" in run["command"]
     assert "fix the failing test" in run["command"]  # instruction passed through (quoted)
     assert run["env"].get("OPENROUTER_API_KEY") == "sk-test"
+    assert "set -o pipefail" in run["command"]
+    assert "/logs/artifacts/pi-output.jsonl" in run["command"]
 
 
 def test_echo_mode_needs_no_model_or_key(tmp_path, monkeypatch):

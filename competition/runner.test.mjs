@@ -31,6 +31,19 @@ test("harborArgs is exact", () => {
   assert.deepEqual(a, ["run", "-d", "terminal-bench/terminal-bench-2-1", "--agent-import-path", "pi_agent:PiAgent", "-m", "openrouter/z-ai/glm-5.2", "-n", "4", "-o", "/o", "-i", "terminal-bench/fix-git", "-i", "terminal-bench/pypi-server"]);
 });
 
+test("wrapped Harbor response ids reach the live ledger seam", async () => {
+  let requested;
+  const deps = {
+    allTasks: ["fix-git"], priorRuns: [], now: () => "2026-07-17T00:00:00Z",
+    mint: async () => ({ key: "sk", hash: "h" }), del: async () => {},
+    cost: async () => ({ usage: 0.1, byok_usage: 0 }),
+    runTrial: async () => ({ harborResult: harborResult({ "fix-git": true }), generationIds: ["gen-1"] }),
+    generations: async (args) => { requested = args; return [{ id: "gen-1", model: "z-ai/glm-5.2", total_cost: 0.1 }]; },
+  };
+  await runRun({ config: frozenConfig(), type: "baseline", author: "_canary", task: "fix-git", deps });
+  assert.deepEqual(requested, { key: "sk", hash: "h", generationIds: ["gen-1"], billedUsage: 0.1 });
+});
+
 test("full benchmark is the 84-task modality-neutral subset", () => {
   const tasks = allTaskIds();
   assert.equal(tasks.length, 84);

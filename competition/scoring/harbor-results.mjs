@@ -12,6 +12,25 @@ export function taskNameOf(instanceId) {
   return instanceId.split("__")[0];
 }
 
+/** Extract OpenRouter response IDs from pi's JSONL output. Pi records the API
+ * response id on each completed assistant message as `responseId`; those ids can
+ * be resolved through OpenRouter's documented GET /generation endpoint. */
+export function generationIdsFromPiOutput(text) {
+  const ids = [];
+  const seen = new Set();
+  for (const line of text.split("\n")) {
+    if (!line.trim()) continue;
+    let event;
+    try { event = JSON.parse(line); } catch { continue; }
+    const id = event?.message?.responseId;
+    if (typeof id === "string" && id && !seen.has(id)) {
+      seen.add(id);
+      ids.push(id);
+    }
+  }
+  return ids;
+}
+
 /**
  * Parse a Harbor result.json object.
  * Returns { n_trials, n_errors, passVector: {task: bool}, passed: <int> }.

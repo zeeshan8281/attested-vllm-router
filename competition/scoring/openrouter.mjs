@@ -58,40 +58,30 @@ export async function generation(inferenceKey, id) {
   if (!r.ok) throw new Error(`generation ${id} → ${r.status}`);
   const d = (await r.json()).data ?? {};
   // total_cost is a money field → fail-closed; token fields may default (missing tokens ≠ security issue).
-  return { id, model: d.model, total_cost: requireFiniteUsage(d.total_cost, "total_cost"), tokens_prompt: d.tokens_prompt, tokens_completion: d.tokens_completion, cache_discount: d.cache_discount };
+  return {
+    id,
+    model: d.model,
+    total_cost: requireFiniteUsage(d.total_cost, "total_cost"),
+    tokens_prompt: Number(d.tokens_prompt) || 0,
+    tokens_completion: Number(d.tokens_completion) || 0,
+    cache_read_tokens: Number(d.cache_discount ? d.native_tokens_cached : d.tokens_cached) || 0,
+    byok: Boolean(d.is_byok),
+  };
 }
 
-/** List ALL generation records billed to a minted key (spec §6.1.5 "pull the key's
- *  generation records"). This is the authoritative per-record source for the allowlist
- *  + anomaly checks — one call, no per-id lookups, no transcript gen-ids needed.
- *  Follows the cursor across pages so later-page records aren't silently dropped (a
- *  cheater could otherwise push an off-allowlist record past page 1 to escape the check).
- *  VERIFY: endpoint path, record field names, AND the pagination fields (cursor param +
- *  next-cursor location) against a live management key — the pagination shape is unconfirmed. */
-export async function keyGenerations(mgmt, keyHash, { maxPages = 100 } = {}) {
-  const rows = [];
-  let cursor = null;
-  for (let page = 0; page < maxPages; page++) {
-    const url = `${BASE}/generations?key_hash=${encodeURIComponent(keyHash)}` + (cursor ? `&cursor=${encodeURIComponent(cursor)}` : "");
-    const r = await fetch(url, { headers: { authorization: `Bearer ${mgmt}` } });
-    if (!r.ok) throw new Error(`keyGenerations ${keyHash} → ${r.status}`);
-    const body = await r.json();
-    for (const d of body.data ?? []) {
-      rows.push({
-        id: d.id,
-        model: d.model,
-        total_cost: requireFiniteUsage(d.total_cost, "total_cost"),
-        tokens_prompt: Number(d.tokens_prompt) || 0,
-        tokens_completion: Number(d.tokens_completion) || 0,
-        cache_read_tokens: Number(d.cache_discount ? d.native_tokens_cached : d.tokens_cached) || 0,
-        byok: Boolean(d.is_byok),
-      });
-    }
-    // VERIFY: OpenRouter's documented pagination — cursor is expected under one of these.
-    cursor = body.next_cursor ?? body.data_cursor ?? body.meta?.next_cursor ?? null;
-    if (!cursor) break;
+/** Resolve every response id emitted by pi through OpenRouter's documented
+ * GET /generation endpoint. The per-run inference key owns these records and is
+ * still alive when this is called. */
+export async function generationRecords(inferenceKey, ids, billedUsage) {
+  const records = await Promise.all([...new Set(ids)].map((id) => generation(inferenceKey, id)));
+  const billed = requireFiniteUsage(billedUsage, "usage");
+  const recordCost = records.reduce((sum, row) => sum + row.total_cost, 0);
+  // Response ids come from the retained pi transcript. Reconcile them to the
+  // independent key ledger so a missing/tampered transcript cannot hide a call.
+  if (Math.abs(recordCost - billed) > 0.000001) {
+    throw new Error(`openrouter: generation costs ${recordCost} do not match key usage ${billed}`);
   }
-  return rows;
+  return records;
 }
 
 /** Billed usage of the CALLING inference key (spec §6.5: the participant's own ledger).

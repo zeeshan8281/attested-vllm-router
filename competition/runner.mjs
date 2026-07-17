@@ -9,13 +9,13 @@
 //
 //   node competition/runner.mjs --type smoke|full|baseline --pr <n> --author <login> \
 //     --submission submissions/<login> [--model <slug>] [--out <dir>]
-import { readFileSync, readdirSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { loadConfig, assertRunnable } from "./scoring/config.mjs";
-import { mintKey, keyStatus, deleteKey, keyGenerations } from "./scoring/openrouter.mjs";
-import { parseHarborResult } from "./scoring/harbor-results.mjs";
+import { mintKey, keyStatus, deleteKey, generationRecords } from "./scoring/openrouter.mjs";
+import { generationIdsFromPiOutput, parseHarborResult } from "./scoring/harbor-results.mjs";
 import { checkIntegrity } from "./scoring/integrity.mjs";
 import { budgetCheck, readRuns } from "./scoring/budget.mjs";
 import { aggregate, smokeGate } from "./scoring/score.mjs";
@@ -78,6 +78,26 @@ export function harborArgs({ dataset, tasks, model, outDir, concurrency }) {
   return args;
 }
 
+/** Read every pi transcript retained by Harbor's convention artifact directory. */
+export function generationIdsFromHarborRun(runDir) {
+  const ids = [];
+  const seen = new Set();
+  for (const entry of readdirSync(runDir, { withFileTypes: true })) {
+    if (!entry.isDirectory()) continue;
+    const taskDir = join(runDir, entry.name);
+    const candidates = [
+      join(taskDir, "artifacts", "logs", "artifacts", "pi-output.jsonl"),
+      join(taskDir, "agent", "pi-output.jsonl"),
+    ];
+    const transcript = candidates.find((path) => existsSync(path));
+    if (!transcript) continue;
+    for (const id of generationIdsFromPiOutput(readFileSync(transcript, "utf8"))) {
+      if (!seen.has(id)) { seen.add(id); ids.push(id); }
+    }
+  }
+  return ids;
+}
+
 /**
  * Orchestrate a run. `deps` (all injectable):
  *   mint(name, cap) -> {key, hash}
@@ -114,7 +134,8 @@ export async function runRun({ config, type, pr, author, submission, model, task
   let integrityReadFailed = false;
   try {
     for (let i = 0; i < nTrials; i++) {
-      const result = await deps.runTrial(key, { tasks, model: runModel, submission, trialIndex: i });
+      const trialRun = await deps.runTrial(key, { tasks, model: runModel, submission, trialIndex: i });
+      const result = trialRun?.harborResult ?? trialRun;
       const parsed = parseHarborResult(result);
       const c = await deps.cost(hash);
       trials.push({
@@ -122,7 +143,7 @@ export async function runRun({ config, type, pr, author, submission, model, task
         pass_count: parsed.passed,
         n_errors: parsed.n_errors,
         billed_usd: Number((c.usage - prevCost).toFixed(4)),
-        generation_ids: [],
+        generation_ids: trialRun?.generationIds ?? [],
         input_tokens: 0, output_tokens: 0, cache_read_tokens: 0,
       });
       prevCost = c.usage;
@@ -131,13 +152,15 @@ export async function runRun({ config, type, pr, author, submission, model, task
     finalStatus = await deps.cost(hash);
     // The key's generation records are the authoritative per-record source for the
     // allowlist check (spec §6.1.6 "every record's model ∈ allowlist").
-    gens = deps.generations ? await deps.generations(hash) : null;
-  } catch {
+    const generationIds = trials.flatMap((trial) => trial.generation_ids);
+    gens = deps.generations ? await deps.generations({ key, hash, generationIds, billedUsage: finalStatus.usage }) : null;
+  } catch (error) {
     // FAIL CLOSED: if the authoritative reads throw (e.g. the key is gone), we cannot
     // prove BYOK-zero or that every record is allowlisted — so VOID rather than substitute
     // self-reported / assumed-good data. (integrity.mjs also fails closed on empty input;
     // this is defense in depth so the runner never emits a scoring run it can't back.)
     integrityReadFailed = true;
+    console.error(`[runner] run or integrity read failed: ${error?.message ?? error}`);
   } finally {
     await deps.del(hash).catch(() => {});
   }
@@ -194,7 +217,7 @@ function liveDeps({ mgmt, outRoot }) {
     mint: (name, cap) => mintKey(mgmt, name, cap),
     del: (hash) => deleteKey(mgmt, hash),
     cost: async (hash) => { const s = await keyStatus(mgmt, hash); return { usage: s.usage, byok_usage: s.byok_usage }; },
-    generations: (hash) => keyGenerations(mgmt, hash),
+    generations: ({ key, generationIds, billedUsage }) => generationRecords(key, generationIds, billedUsage),
     runTrial: (key, { tasks, model, submission, trialIndex }) => {
       const outDir = join(outRoot, `trial-${trialIndex}`);
       const args = harborArgs({ dataset: loadConfig().benchmark.dataset, tasks, submission, model, outDir, concurrency: loadConfig().benchmark.concurrency });
@@ -211,7 +234,11 @@ function liveDeps({ mgmt, outRoot }) {
       if (r.status !== 0) throw new Error(`harbor exited ${r.status}`);
       // harbor writes <outDir>/<run>/result.json — find the newest
       const runs = readdirSync(outDir).map((d) => join(outDir, d)).sort();
-      return JSON.parse(readFileSync(join(runs[runs.length - 1], "result.json"), "utf8"));
+      const runDir = runs[runs.length - 1];
+      return {
+        harborResult: JSON.parse(readFileSync(join(runDir, "result.json"), "utf8")),
+        generationIds: generationIdsFromHarborRun(runDir),
+      };
     },
   };
 }

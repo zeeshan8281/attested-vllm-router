@@ -4,7 +4,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { parseHarborResult, taskNameOf } from "./harbor-results.mjs";
+import { generationIdsFromPiOutput, parseHarborResult, taskNameOf } from "./harbor-results.mjs";
 
 const echo = JSON.parse(
   readFileSync(new URL("./fixtures/harbor-result-echo.json", import.meta.url)),
@@ -45,4 +45,14 @@ test("empty / malformed result → zeros, no throw", () => {
   assert.equal(r.passed, 0);
   assert.equal(r.n_trials, 0);
   assert.deepEqual(r.passVector, {});
+});
+
+test("pi output → distinct OpenRouter response ids", () => {
+  const output = [
+    "not json",
+    JSON.stringify({ type: "message_end", message: { role: "assistant", responseId: "gen-1" } }),
+    JSON.stringify({ type: "message_end", message: { role: "assistant", responseId: "gen-1" } }),
+    JSON.stringify({ type: "message_end", message: { role: "assistant", responseId: "gen-2" } }),
+  ].join("\n");
+  assert.deepEqual(generationIdsFromPiOutput(output), ["gen-1", "gen-2"]);
 });
