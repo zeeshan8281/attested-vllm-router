@@ -34,6 +34,9 @@ export default async function Home() {
         <div className="statcards" style={{ marginBottom: 28 }}>
           <div className="statcard"><span className="statcard__n">{usd(best.cost_usd)}</span><span className="statcard__l">cheapest qualifying · {best.participant}</span></div>
           <div className="statcard"><span className="statcard__n">{best.pass}</span><span className="statcard__l">tasks passed</span></div>
+          {saved != null && saved > 0 && (
+            <div className="statcard"><span className="statcard__n">{usd(saved)}</span><span className="statcard__l">under baseline</span></div>
+          )}
         </div>
       )}
 
