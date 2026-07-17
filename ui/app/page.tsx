@@ -1,0 +1,33 @@
+import { fetchLeaderboard } from "@/lib/arena";
+import Leaderboard from "@/components/Leaderboard";
+
+// Always fresh off the DB (or committed JSON) — gameplan #2/#3.
+export const dynamic = "force-dynamic";
+
+export default async function Home() {
+  const lb = await fetchLeaderboard();
+
+  return (
+    <div className="wrap">
+      <div className="home-head">
+        <span className="eyebrow">Harness-efficiency benchmark · Terminal-Bench 2.x</span>
+        <h1>Can your harness ship it for less?</h1>
+        <p className="subheader">
+          Everyone runs the same agent — a vanilla <code>pi</code> CLI on OpenRouter. Tune the
+          harness, not the model, to solve 89 terminal tasks for the fewest billed dollars. Match the
+          GLM&nbsp;5.2 baseline&apos;s pass count, then <b>cheapest wins</b> — and every dollar is
+          real, pulled from OpenRouter&apos;s generation ledger.
+        </p>
+      </div>
+
+      {lb?.baseline && (
+        <p className="muted" style={{ marginBottom: 16 }}>
+          Baseline (vanilla pi + GLM 5.2): <b>{lb.baseline.pass}</b> passed at{" "}
+          <b>${lb.baseline.cost_usd.toFixed(4)}</b> · eligibility bar <b>{lb.eligibility_bar}</b> passed.
+        </p>
+      )}
+
+      <Leaderboard rows={lb?.ranked ?? []} />
+    </div>
+  );
+}

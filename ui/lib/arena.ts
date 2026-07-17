@@ -1,10 +1,17 @@
-// UI data layer — reads the static results/ JSON the pipeline commits (spec §7.3).
-// No grader, no receipts, no ethers: the score is OpenRouter billed dollars, and the
-// audit trail is the generation IDs in each run file.
+// UI data layer. Reads from the DB (Drizzle + Neon) when DATABASE_URL is set, else falls
+// back to the committed results/ JSON (spec §7.3) so the app works pre-DB. The committed
+// JSON stays source-of-truth; the DB is a queryable mirror (scripts/sync-runs.ts).
+import { eq } from "drizzle-orm";
+import { db, hasDb } from "./db/client";
+import { runs as runsTable, type RunRow } from "./db/schema";
+import { computeLeaderboard } from "./leaderboard";
 
 const BASE =
-  import.meta.env.VITE_RESULTS_BASE ||
+  process.env.RESULTS_BASE ||
   "https://raw.githubusercontent.com/mcclurejt/harness-arena/main";
+
+// Frozen after the baseline probe (competition.toml full.eligibility_bar); -1 = unfrozen.
+const eligibilityBar = () => Number(process.env.ELIGIBILITY_BAR ?? -1);
 
 export interface LeaderRow {
   rank: number | null;
@@ -12,10 +19,6 @@ export interface LeaderRow {
   entry_name?: string | null;
   pass: number;
   cost_usd: number;
-  // Performance score (quality per unit of compute). Falls back to `pass` when absent.
-  score?: number;
-  // Mirrors the on-disk leaderboard schema; ranked vs below_bar is already split by the
-  // pipeline so the UI keys off which array a row is in rather than this flag.
   qualified?: boolean;
   run_id?: string;
 }
@@ -54,21 +57,50 @@ export interface RunResult {
 
 export const usd = (n: number) => `$${Number(n).toFixed(4)}`;
 
+function rowToRun(r: RunRow): RunResult {
+  return {
+    run_id: r.run_id,
+    run_type: r.run_type as RunResult["run_type"],
+    author: r.author,
+    entry_name: r.entry_name,
+    pi_version: r.pi_version,
+    median_pass_count: r.median_pass_count,
+    median_billed_usd: r.median_billed_usd,
+    trials: r.trials as Trial[],
+    validity: r.validity ?? undefined,
+    anomaly_flags: r.anomaly_flags ?? [],
+  };
+}
+
 export async function fetchLeaderboard(): Promise<Leaderboard | null> {
+  if (hasDb()) {
+    try {
+      const rows = await db().select().from(runsTable);
+      return computeLeaderboard(rows, eligibilityBar());
+    } catch {
+      return null;
+    }
+  }
   try {
     const r = await fetch(`${BASE}/results/leaderboard.json`, { cache: "no-store" });
-    if (!r.ok) return null;
-    return (await r.json()) as Leaderboard;
+    return r.ok ? ((await r.json()) as Leaderboard) : null;
   } catch {
     return null;
   }
 }
 
 export async function fetchRun(id: string): Promise<RunResult | null> {
+  if (hasDb()) {
+    try {
+      const [row] = await db().select().from(runsTable).where(eq(runsTable.run_id, id));
+      return row ? rowToRun(row) : null;
+    } catch {
+      return null;
+    }
+  }
   try {
     const r = await fetch(`${BASE}/results/runs/${id}.json`, { cache: "no-store" });
-    if (!r.ok) return null;
-    return (await r.json()) as RunResult;
+    return r.ok ? ((await r.json()) as RunResult) : null;
   } catch {
     return null;
   }

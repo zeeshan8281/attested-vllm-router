@@ -1,0 +1,20 @@
+CREATE TABLE "runs" (
+	"run_id" text PRIMARY KEY NOT NULL,
+	"run_type" text NOT NULL,
+	"pr" integer,
+	"author" text NOT NULL,
+	"entry_name" text,
+	"submission_sha" text,
+	"pi_version" text,
+	"config_sha" text,
+	"started_at" text,
+	"finished_at" text,
+	"trials" jsonb DEFAULT '[]'::jsonb NOT NULL,
+	"median_pass_count" real NOT NULL,
+	"median_billed_usd" real NOT NULL,
+	"openrouter_key_name" text,
+	"validity" jsonb,
+	"anomaly_flags" jsonb DEFAULT '[]'::jsonb,
+	"voided" boolean DEFAULT false NOT NULL,
+	"created_at" timestamp with time zone DEFAULT now()
+);

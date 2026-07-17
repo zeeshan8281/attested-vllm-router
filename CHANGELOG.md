@@ -18,7 +18,7 @@ _Last updated: 2026-07-17._
 | 6 | CI workflows | 🟡 | `.github/workflows/{checks,smoke,full-run,leaderboard,baseline-probe}.yml` per §5–§7; `checks.yml` fast-paths OWNER maintenance PRs (keeps `static` meaningful) | can't run here; depends on `runner.mjs` (below) + secrets + self-hosted runner |
 | 7 | Eval box + egress | 🟡 | `infra/` (squid allowlist, internal-network compose, runner-setup runbook) hardened: runner supervisor (`runner/runner-supervisor.sh`) + systemd unit, GitHub-proxy egress split into `squid/runner-squid.conf` with registry + runner-asset fetches routed through the proxy, compose templates | not provisioned; empirical 89-task allowlist derivation pending (log-only run) |
 | 8 | Results + leaderboard | ✅ | `scoring/results.mjs` + `harbor-results.mjs` (tested on real output) + `results/schema/{run,leaderboard}.schema.json`; `run.json` matches §7.1 exactly (validity fields, `openrouter_key_name`, per-trial tokens/gen-ids); leaderboard CLI verified end-to-end | results unsigned by design — branch protection + CI path gate are the integrity guarantee |
-| 9 | Web UI rewire | ✅ | `ui/` React SPA (leaderboard + run-detail reading `results/*.json`, §7.3) — v1 grader/receipts/ethers and unused serverless endpoints removed; `web/*.html` static fallback + tested `render.mjs` | not visually verified here (no browser) |
+| 9 | Web UI | ✅ | `ui/` **Next.js App Router** — Home+leaderboard, how-it-works, participate, submissions, `/run/[id]`; **DB-backed** (Drizzle + Neon dual-path, JSON fallback); **real GitHub OAuth** (Auth.js v5); Eigen branding, v2 copy; deployed live | on branch `nextjs-migration` / PR #11, not merged (separate from John's v1 UI) |
 | 10 | Participant kit | ✅ | `kit/arena.mjs` + `kit/smoke.mjs` — `init`/`check`/`verify-pi`/`smoke`/`report` built + tested (injectable spawn, `--out` artifacts, `--tasks`, report deltas); `SKILL.md`, `_template/` | only the Harbor spawn needs a key at runtime |
 | 11 | Baseline probe + config freeze | 🟡 | baseline restored to **GLM 5.2** / `z-ai/glm-5.2`; Kimi K3 removed from the selectable allowlist but retained as deferred metadata; probe path (`runner --type baseline`, cap-exempt) + sentinel guard built; dedicated trusted, confirm-gated, budget-exempt `baseline-probe.yml` workflow added; freeze procedure documented (`docs/baseline-probe.md`) | a successful calibration run must fill `smoke.gate` + `full.eligibility_bar` (the `-1` sentinels) |
 | 12 | Improvement-loop skill | ✅ | `kit/skill/SKILL.md` — minimal one-pager (revised D22) | — |
@@ -43,7 +43,7 @@ The explicit Node test command in `HANDOFF.md` runs 101 tests. `python3 -m pytes
 - `03ea160` WP7: harden eval-runner provisioning (supervisor + systemd unit, full-run/smoke tightening)
 - `a5290ab` WP6: fast-path OWNER maintenance PRs through `checks.yml` static suite
 - fidelity to §6.1/§6.5/§7.1: per-record allowlist, ledger cost for `arena smoke`, `run.json` shape
-- WP9 React SPA (ui/ rewired to results/ JSON)
+- WP9 UI: Next.js App Router + Drizzle/Neon DB + Auth.js GitHub OAuth (branch nextjs-migration / PR #11)
 - real `arena smoke`/`report` + enriched tripwire + leaderboard schema
 - WP1 quarantine v1 → `legacy/`
 - WP9 static views + WP5 judge surfacing/cache + WP11 freeze doc

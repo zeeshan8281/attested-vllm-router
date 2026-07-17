@@ -1,7 +1,8 @@
-import { NavLink, Link } from "react-router-dom";
-import type { AuthState } from "../lib/auth";
+"use client";
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import { useSession, signIn, signOut } from "next-auth/react";
 
-// GitHub mark, inline so the sign-in button reads as an auth action.
 function GitHubMark() {
   return (
     <svg className="btn__icon" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
@@ -10,12 +11,17 @@ function GitHubMark() {
   );
 }
 
-export default function Header({ auth }: { auth: AuthState }) {
-  const signedIn = Boolean(auth.user);
+export default function Header() {
+  const { data: session } = useSession();
+  const pathname = usePathname();
+  const cls = (href: string) => `nav-link${pathname === href ? " active" : ""}`;
+  const user = session?.user as { login?: string; name?: string | null } | undefined;
+  const signedIn = Boolean(user);
+
   return (
     <header className="site-header">
       <div className="site-header__inner">
-        <Link to="/" className="brand" aria-label="AutoRouter Arena — home">
+        <Link href="/" className="brand" aria-label="AutoRouter Arena — home">
           <span className="brand__logo">
             <img className="brand__icon" src="/eigen-icon.svg" alt="Eigen Labs" />
           </span>
@@ -24,18 +30,16 @@ export default function Header({ auth }: { auth: AuthState }) {
         </Link>
 
         <nav className="site-nav">
-          <NavLink to="/how-it-works" className="nav-link">How it works</NavLink>
-          <NavLink to="/participate" className="nav-link">Participate</NavLink>
-          {signedIn && (
-            <NavLink to="/submissions" className="nav-link">My submissions</NavLink>
-          )}
+          <Link href="/how-it-works" className={cls("/how-it-works")}>How it works</Link>
+          <Link href="/participate" className={cls("/participate")}>Participate</Link>
+          {signedIn && <Link href="/submissions" className={cls("/submissions")}>My submissions</Link>}
           {signedIn ? (
-            <button className="btn btn--outline" onClick={auth.signOut}>
+            <button className="btn btn--outline" onClick={() => signOut()}>
               <GitHubMark />
-              {auth.user?.login}
+              {user?.login ?? user?.name}
             </button>
           ) : (
-            <button className="btn btn--default" onClick={auth.signIn}>
+            <button className="btn btn--default" onClick={() => signIn("github")}>
               <GitHubMark />
               Sign in with GitHub
             </button>

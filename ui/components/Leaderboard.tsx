@@ -1,10 +1,10 @@
-import { useNavigate } from "react-router-dom";
-import { githubUrl, githubAvatar, usd, type LeaderRow } from "../arena";
+"use client";
+import { useRouter } from "next/navigation";
+import { githubUrl, githubAvatar, usd, type LeaderRow } from "@/lib/arena";
 
-const score = (e: LeaderRow) => (typeof e.score === "number" ? e.score : e.pass);
-
+// Cheapest qualifying harness wins: rank, participant, tasks passed, billed dollars.
 export default function Leaderboard({ rows }: { rows: LeaderRow[] }) {
-  const navigate = useNavigate();
+  const router = useRouter();
 
   if (!rows.length) {
     return (
@@ -19,7 +19,7 @@ export default function Leaderboard({ rows }: { rows: LeaderRow[] }) {
       <div className="board-card__head">
         <span className="board-card__title">Leaderboard</span>
         <span className="board-card__count">
-          {rows.length} {rows.length === 1 ? "entry" : "entries"} · best score per participant · enclave-signed
+          {rows.length} {rows.length === 1 ? "entry" : "entries"} · cheapest qualifying harness per participant
         </span>
       </div>
       <table className="board">
@@ -27,8 +27,8 @@ export default function Leaderboard({ rows }: { rows: LeaderRow[] }) {
           <tr>
             <th style={{ width: 56 }}>#</th>
             <th>Participant</th>
-            <th className="num">Score</th>
-            <th className="num">Benchmark cost</th>
+            <th className="num">Passed</th>
+            <th className="num">Billed cost</th>
           </tr>
         </thead>
         <tbody>
@@ -39,19 +39,12 @@ export default function Leaderboard({ rows }: { rows: LeaderRow[] }) {
               <tr
                 key={e.run_id ?? e.participant}
                 className={clickable ? "link" : ""}
-                onClick={() => e.run_id && navigate(`/?run=${encodeURIComponent(e.run_id)}`)}
+                onClick={() => e.run_id && router.push(`/run/${encodeURIComponent(e.run_id)}`)}
               >
-                <td>
-                  <span className={`rank${pos === 1 ? " rank--1" : ""}`}>{pos}</span>
-                </td>
+                <td><span className={`rank${pos === 1 ? " rank--1" : ""}`}>{pos}</span></td>
                 <td>
                   <span className="user-cell">
-                    <img
-                      className="user-cell__avatar"
-                      src={githubAvatar(e.participant)}
-                      alt=""
-                      loading="lazy"
-                    />
+                    <img className="user-cell__avatar" src={githubAvatar(e.participant)} alt="" loading="lazy" />
                     <a
                       className="user-cell__name"
                       href={githubUrl(e.participant)}
@@ -63,7 +56,7 @@ export default function Leaderboard({ rows }: { rows: LeaderRow[] }) {
                     </a>
                   </span>
                 </td>
-                <td className="num metric-strong">{score(e).toFixed(2)}</td>
+                <td className="num metric-strong">{e.pass}</td>
                 <td className="num metric-strong">{usd(e.cost_usd)}</td>
               </tr>
             );
