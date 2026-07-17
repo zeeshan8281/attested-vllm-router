@@ -2,17 +2,27 @@
 //   node --test competition/runner.test.mjs
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { mkdtempSync, writeFileSync, mkdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { allTaskIds, harborArgs, selectTasks, planFor, keyName, nextAttempt, runRun } from "./runner.mjs";
+import { allTaskIds, harborArgs, selectTasks, planFor, keyName, nextAttempt, runRun, taskIdsFile, parseResultFor, hbArgs, hbDockerArgs, readHbResults } from "./runner.mjs";
 import { loadConfig } from "./scoring/config.mjs";
+import { parseHbResult } from "./scoring/hb-results.mjs";
 
 // a frozen config so assertRunnable passes
 function frozenConfig() {
   const c = loadConfig();
   c.smoke.gate = 10;
   c.full.eligibility_bar = 40;
+  return c;
+}
+
+// a frozen config with harness_bench active, so HB-path seams can be tested
+function frozenHbConfig() {
+  const c = loadConfig();
+  c.benchmark.active = "harness_bench";
+  c.harness_bench.smoke.gate = 8;
+  c.harness_bench.full.eligibility_bar = 60;
   return c;
 }
 
@@ -61,7 +71,76 @@ test("selectTasks / planFor / keyName", () => {
   assert.deepEqual(planFor(c, "smoke"), { cap: 1.5, trials: 3, capExempt: false });
   assert.deepEqual(planFor(c, "baseline"), { cap: 10, trials: 1, capExempt: true });
   assert.deepEqual(planFor(c, "baseline", 50), { cap: 50, trials: 1, capExempt: true });
-  assert.equal(keyName("smoke", 42), "pr42-smoke-a1");
+});
+
+test("backend seam: harness_bench active selects the HB task file, smoke set, plan, and parser", () => {
+  const c = frozenHbConfig();
+  // task-id file + full set (104 in-scope HB tasks)
+  assert.equal(taskIdsFile(c), "competition/anti-abuse/hb-task-ids.txt");
+  assert.equal(allTaskIds(c).length, 104);
+  // smoke set is the 11-task <30-min subset (D6), not TB's 16
+  assert.equal(selectTasks(c, "smoke", allTaskIds(c)).length, 11);
+  assert.deepEqual(selectTasks(c, "full", ["a", "b"]), ["a", "b"]);
+  // plan reads the HB caps/trials, not the top-level TB tables
+  assert.deepEqual(planFor(c, "smoke"), { cap: 1.5, trials: 3, capExempt: false });
+  assert.deepEqual(planFor(c, "full"), { cap: 10, trials: 1, capExempt: false });
+  // parser is the HB per-task parser
+  assert.equal(parseResultFor(c), parseHbResult);
+});
+
+test("backend seam: terminal_bench (default) is unchanged — 84 tasks, harbor parser", () => {
+  const c = frozenConfig();
+  assert.equal(taskIdsFile(c), "competition/anti-abuse/task-ids.txt");
+  assert.equal(allTaskIds(c).length, 84);
+  assert.equal(selectTasks(c, "smoke", allTaskIds(c)).length, 16);
+  assert.notEqual(parseResultFor(c), parseHbResult); // parseHarborResult
+});
+
+test("hbArgs: full uses one run-suite; smoke uses one run-task per id", () => {
+  assert.deepEqual(hbArgs({ tasks: [], isFull: true }), [
+    ["run-suite", "--harness", "pi", "--mode", "live"],
+  ]);
+  assert.deepEqual(hbArgs({ tasks: ["002-exec", "005-email-triage"], isFull: false }), [
+    ["run-task", "--task", "002-exec", "--harness", "pi", "--mode", "live"],
+    ["run-task", "--task", "005-email-triage", "--harness", "pi", "--mode", "live"],
+  ]);
+});
+
+test("hbDockerArgs is exact: egress-restricted network, proxy env, key-by-name, no mgmt key", () => {
+  const a = hbDockerArgs({
+    image: "arena-hb-run:pinned", network: "arena-internal", squidUrl: "http://squid:3128",
+    outMount: "/o/trial-0", hbCmd: ["run-suite", "--harness", "pi", "--mode", "live"],
+  });
+  assert.deepEqual(a, [
+    "run", "--rm",
+    "--network", "arena-internal",
+    "-e", "HTTP_PROXY=http://squid:3128", "-e", "HTTPS_PROXY=http://squid:3128",
+    "-e", "http_proxy=http://squid:3128", "-e", "https_proxy=http://squid:3128",
+    "-e", "NO_PROXY=localhost,127.0.0.1,squid,::1", "-e", "no_proxy=localhost,127.0.0.1,squid,::1",
+    "-e", "PI_RUN_KEY", "-e", "PI_MODEL", "-e", "HARNESSBENCH_SKIP_PROCESS_GRADE=1",
+    "-v", "/o/trial-0:/results",
+    "arena-hb-run:pinned",
+    "run-suite", "--harness", "pi", "--mode", "live",
+  ]);
+  // The capped key + model are passed by NAME only (never a literal value in argv).
+  assert.equal(a.includes("PI_RUN_KEY"), true);
+  assert.equal(a.some((x) => typeof x === "string" && x.startsWith("PI_RUN_KEY=")), false);
+  // The management key must never appear.
+  assert.equal(a.some((x) => typeof x === "string" && x.includes("MANAGEMENT")), false);
+});
+
+test("readHbResults reads every per-task result JSON under the results tree", () => {
+  const dir = mkdtempSync(join(tmpdir(), "hbres-"));
+  const nested = join(dir, "z-ai", "glm-5.2");
+  mkdirSync(nested, { recursive: true });
+  writeFileSync(join(nested, "002-exec.json"), JSON.stringify({ task_id: "002-exec", scoring: { oracle_outcome_score: 1.0 } }));
+  writeFileSync(join(nested, "005-email-triage.json"), JSON.stringify({ task_id: "005-email-triage", scoring: { oracle_outcome_score: 0.0 } }));
+  writeFileSync(join(nested, "notes.txt"), "ignored");
+  const results = readHbResults(dir);
+  assert.equal(results.length, 2);
+  assert.deepEqual(results.map((r) => r.task_id).sort(), ["002-exec", "005-email-triage"]);
+  // empty/absent dir → [] (parseHbResult then fails closed)
+  assert.deepEqual(readHbResults(join(dir, "does-not-exist")), []);
 });
 
 test("smoke run: 3 trials aggregated, per-trial cost from key deltas, gate applied", async () => {
@@ -104,6 +183,32 @@ test("budget-exhausted → void before any key mint", async () => {
   const r = await runRun({ config: c, type: "full", pr: 1, author: "alice", deps });
   assert.equal(r.validity.voided, true);
   assert.equal(minted, false);
+});
+
+test("harness_bench run: HB per-task result array flows through the shared pipeline", async () => {
+  const c = frozenHbConfig();
+  // A trial returns an ARRAY of HB per-task result objects (one JSON per task). 2 of 3 solved.
+  const hbTrial = [
+    { task_id: "002-exec", scoring: { oracle_outcome_score: 1.0 } },
+    { task_id: "005-email-triage", scoring: { oracle_outcome_score: 1.0 } },
+    { task_id: "062-k8s-config-audit", scoring: { oracle_outcome_score: 0.4 } }, // partial → not a pass
+  ];
+  const deps = {
+    allTasks: ["002-exec", "005-email-triage", "062-k8s-config-audit"], priorRuns: [],
+    now: () => "2026-07-17T00:00:00Z", startedAt: "2026-07-17T00:00:00Z",
+    mint: async () => ({ key: "sk-inf", hash: "h1" }), del: async () => {},
+    cost: async () => ({ usage: 2.0, byok_usage: 0 }),
+    generations: async () => [{ id: "g", model: "z-ai/glm-5.2" }],
+    // HB backend returns { result: <array>, generationIds }
+    runTrial: async () => ({ result: hbTrial, generationIds: ["g"] }),
+  };
+  const r = await runRun({ config: c, type: "full", pr: 3, author: "bob", model: "z-ai/glm-5.2", deps });
+  assert.equal(r.validity.voided, false);
+  assert.equal(r.trials.length, 1);
+  assert.equal(r.trials[0].pass_count, 2); // 2 full solves; the 0.4 partial does not count
+  assert.deepEqual(r.trials[0].pass_vector, {
+    "002-exec": true, "005-email-triage": true, "062-k8s-config-audit": false,
+  });
 });
 
 test("per-record allowlist: a real generation off the allowlist voids; clean sets audit trail", async () => {

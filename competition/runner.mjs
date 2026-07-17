@@ -9,13 +9,14 @@
 //
 //   node competition/runner.mjs --type smoke|full|baseline --pr <n> --author <login> \
 //     --submission submissions/<login> [--model <slug>] [--out <dir>]
-import { existsSync, readFileSync, readdirSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync, mkdirSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { loadConfig, assertRunnable } from "./scoring/config.mjs";
+import { loadConfig, assertRunnable, activeBenchmark, benchmarkSections } from "./scoring/config.mjs";
 import { mintKey, keyStatus, deleteKey, generationRecords } from "./scoring/openrouter.mjs";
 import { generationIdsFromPiOutputFile, parseHarborResult } from "./scoring/harbor-results.mjs";
+import { parseHbResult } from "./scoring/hb-results.mjs";
 import { checkIntegrity, expandLedgerAllowlist } from "./scoring/integrity.mjs";
 import { budgetCheck, readRuns } from "./scoring/budget.mjs";
 import { aggregate, smokeGate } from "./scoring/score.mjs";
@@ -24,9 +25,20 @@ import { buildRunResult, writeRun } from "./scoring/results.mjs";
 const REPO_ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const AGENT_IMPORT = "pi_agent:PiAgent";
 
-/** All 84 scored task IDs (full/baseline run their entirety; smoke uses config.smoke.tasks). */
-export function allTaskIds(root = REPO_ROOT) {
-  return readFileSync(join(root, "competition/anti-abuse/task-ids.txt"), "utf8")
+/** The scored task-id file for the active benchmark. terminal_bench uses the fixed TB list;
+ *  harness_bench uses [harness_bench].task_ids (defaults to the HB list). */
+export function taskIdsFile(config) {
+  if (activeBenchmark(config) === "harness_bench") {
+    return config?.harness_bench?.task_ids ?? "competition/anti-abuse/hb-task-ids.txt";
+  }
+  return "competition/anti-abuse/task-ids.txt";
+}
+
+/** All scored task IDs for the active benchmark (full/baseline run their entirety; smoke uses
+ *  the benchmark's smoke.tasks). Pass an explicit file to override (used by tests). */
+export function allTaskIds(config, root = REPO_ROOT) {
+  const rel = typeof config === "string" ? config : taskIdsFile(config);
+  return readFileSync(join(root, rel), "utf8")
     .split("\n").map((s) => s.trim()).filter((s) => s && !s.startsWith("#"));
 }
 
@@ -35,7 +47,7 @@ export function selectTasks(config, type, allTasks, taskOverride) {
     if (!allTasks.includes(taskOverride)) throw new Error(`unknown scored task: ${taskOverride}`);
     return [taskOverride];
   }
-  return type === "smoke" ? config.smoke.tasks : allTasks;
+  return type === "smoke" ? benchmarkSections(config).smoke.tasks : allTasks;
 }
 
 export function planFor(config, type, baselineCap) {
@@ -43,11 +55,18 @@ export function planFor(config, type, baselineCap) {
   // contributor budget but still receives a hard per-key limit. The explicit
   // override lets that one probe finish even when the deliberately tight
   // participant full-run cap would be insufficient.
+  const { smoke, full } = benchmarkSections(config);
   const cap = type === "baseline"
-    ? (baselineCap ?? config.full.cap_usd)
-    : type === "full" ? config.full.cap_usd : config.smoke.cap_usd;
-  const trials = type === "smoke" ? config.smoke.trials : config.full.trials;
+    ? (baselineCap ?? full.cap_usd)
+    : type === "full" ? full.cap_usd : smoke.cap_usd;
+  const trials = type === "smoke" ? smoke.trials : full.trials;
   return { cap, trials, capExempt: type === "baseline" };
+}
+
+/** The result parser for the active benchmark: Harbor's single aggregated result.json, or
+ *  harness-bench's array of per-task result objects. Both return {passVector, passed, n_errors}. */
+export function parseResultFor(config) {
+  return activeBenchmark(config) === "harness_bench" ? parseHbResult : parseHarborResult;
 }
 
 export const keyName = (type, pr, attempt = 1) => `pr${pr ?? 0}-${type}-a${attempt}`;
@@ -76,6 +95,37 @@ export function harborArgs({ dataset, tasks, model, outDir, concurrency }) {
   const datasetOrg = dataset.split("/", 1)[0];
   for (const t of tasks) args.push("-i", t.includes("/") ? t : `${datasetOrg}/${t}`);
   return args;
+}
+
+/** harness-bench CLI invocation(s) for one trial (pure — the seam tests assert this exactly).
+ *  HB `run-suite` has no id-list filter, so a full/baseline run uses one `run-suite`, while a
+ *  smoke/canary run (explicit id list) uses one `run-task` per id. Returns an array of arg
+ *  vectors so the caller runs one process per element. */
+export function hbArgs({ tasks, isFull }) {
+  if (isFull) return [["run-suite", "--harness", "pi", "--mode", "live"]];
+  return tasks.map((t) => ["run-task", "--task", t, "--harness", "pi", "--mode", "live"]);
+}
+
+/** `docker run` wrapper (pure — asserted by the seam tests) that executes one `harnessbench.cli`
+ *  command inside the pinned HB image (D7), joined to the egress-restricted arena-internal
+ *  network (D8) with squid as the only off-box peer. The capped inference key + model are
+ *  passed by NAME (values inherited from the scrubbed parent env, so they never appear in argv
+ *  / process listings); the management key is never in that env. Deps are pre-baked (D9): no
+ *  registry egress at run time — squid still allows openrouter.ai for the usage-proxy forward.
+ *  `hbCmd` is one arg vector from hbArgs(). */
+export function hbDockerArgs({ image, network, squidUrl, outMount, hbCmd }) {
+  const noProxy = "localhost,127.0.0.1,squid,::1";
+  return [
+    "run", "--rm",
+    "--network", network,
+    "-e", `HTTP_PROXY=${squidUrl}`, "-e", `HTTPS_PROXY=${squidUrl}`,
+    "-e", `http_proxy=${squidUrl}`, "-e", `https_proxy=${squidUrl}`,
+    "-e", `NO_PROXY=${noProxy}`, "-e", `no_proxy=${noProxy}`,
+    "-e", "PI_RUN_KEY", "-e", "PI_MODEL", "-e", "HARNESSBENCH_SKIP_PROCESS_GRADE=1",
+    "-v", `${outMount}:/results`,
+    image,
+    ...hbCmd,
+  ];
 }
 
 /** Read every pi transcript retained by Harbor's convention artifact directory. */
@@ -111,7 +161,7 @@ export async function generationIdsFromHarborRun(runDir) {
  */
 export async function runRun({ config, type, pr, author, submission, model, task, attempt = 1, baselineCap, deps }) {
   assertRunnable(config, type);
-  const allTasks = deps.allTasks ?? allTaskIds();
+  const allTasks = deps.allTasks ?? allTaskIds(config);
   const tasks = selectTasks(config, type, allTasks, task);
   const { cap, trials: nTrials, capExempt } = planFor(config, type, baselineCap);
   const runModel = model || config.models.baseline_model;
@@ -129,6 +179,9 @@ export async function runRun({ config, type, pr, author, submission, model, task
   const { key, hash } = await deps.mint(runId, cap);
   const trials = [];
   let prevCost = 0;
+  // Benchmark-specific result parser (Harbor's aggregated result.json, or harness-bench's
+  // per-task result array). Both return {passVector, passed, n_errors}. Chosen once per run.
+  const parseResult = parseResultFor(config);
   // The authoritative final reads (billed usage + generation ledger) MUST happen while the
   // key is still alive — mirror openrouter.mjs withCappedKey (read status, THEN delete).
   // Reading them after deletion throws and would let the unspoofable gates silently no-op.
@@ -138,8 +191,10 @@ export async function runRun({ config, type, pr, author, submission, model, task
   try {
     for (let i = 0; i < nTrials; i++) {
       const trialRun = await deps.runTrial(key, { tasks, model: runModel, submission, trialIndex: i });
-      const result = trialRun?.harborResult ?? trialRun;
-      const parsed = parseHarborResult(result);
+      // Harbor path returns {harborResult, generationIds}; HB path returns {result, generationIds}.
+      // Fall back to the trialRun itself for the plain-object test seams.
+      const result = trialRun?.harborResult ?? trialRun?.result ?? trialRun;
+      const parsed = parseResult(result);
       const c = await deps.cost(hash);
       trials.push({
         pass_vector: parsed.passVector,
@@ -205,7 +260,7 @@ export async function runRun({ config, type, pr, author, submission, model, task
   });
 
   if (type === "smoke") {
-    result.smoke_gate = smokeGate(result.median_pass_count, config.smoke.gate);
+    result.smoke_gate = smokeGate(result.median_pass_count, benchmarkSections(config).smoke.gate);
   }
   return result;
 }
@@ -250,6 +305,79 @@ function liveDeps({ mgmt, outRoot }) {
   };
 }
 
+/** Read every HB per-task result JSON under a run's results dir (HB writes
+ *  <results>/<model>/<slug>/<task_id>.json). Returns the parsed objects. */
+export function readHbResults(resultsRoot) {
+  const out = [];
+  const walk = (dir) => {
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      const p = join(dir, entry.name);
+      if (entry.isDirectory()) walk(p);
+      else if (entry.name.endsWith(".json")) {
+        try { out.push(JSON.parse(readFileSync(p, "utf8"))); } catch { /* skip non-result json */ }
+      }
+    }
+  };
+  try { walk(resultsRoot); } catch { /* no results dir → empty (parseHbResult fails closed) */ }
+  return out;
+}
+
+/** Collect pi response ids from every retained pi-output.jsonl the wrapper wrote under the
+ *  mounted results tree (hb_pi.sh writes <sandbox>/pi-evidence/pi-output.jsonl). */
+export async function generationIdsFromHbRun(resultsRoot) {
+  const ids = [];
+  const seen = new Set();
+  const walk = async (dir) => {
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      const p = join(dir, entry.name);
+      if (entry.isDirectory()) { await walk(p); continue; }
+      if (entry.name === "pi-output.jsonl") {
+        for (const id of await generationIdsFromPiOutputFile(p)) {
+          if (!seen.has(id)) { seen.add(id); ids.push(id); }
+        }
+      }
+    }
+  };
+  try { await walk(resultsRoot); } catch { /* none */ }
+  return ids;
+}
+
+// ---- harness-bench live deps (used by the CLI when [benchmark].active = harness_bench) ----
+function hbLiveDeps({ mgmt, outRoot, config }) {
+  const hb = config.harness_bench ?? {};
+  const image = hb.image ?? process.env.HB_RUN_IMAGE;
+  const network = process.env.HB_TASK_NETWORK ?? "arena-internal";
+  const squidUrl = process.env.HB_TASK_HTTP_PROXY ?? "http://squid:3128";
+  return {
+    now: () => new Date().toISOString(),
+    mint: (name, cap) => mintKey(mgmt, name, cap),
+    del: (hash) => deleteKey(mgmt, hash),
+    cost: async (hash) => { const s = await keyStatus(mgmt, hash); return { usage: s.usage, byok_usage: s.byok_usage }; },
+    generations: ({ key, generationIds, billedUsage }) => generationRecords(key, generationIds, billedUsage),
+    runTrial: async (key, { tasks, model, trialIndex }) => {
+      if (!image) throw new Error("harness_bench: no run image (set [harness_bench].image or HB_RUN_IMAGE)");
+      const outDir = join(outRoot, `trial-${trialIndex}`);
+      mkdirSync(outDir, { recursive: true });
+      // Full/baseline run entire in-scope set (run-suite); smoke/canary is an explicit id list.
+      const isFull = tasks.length !== (config.harness_bench?.smoke?.tasks?.length ?? -1);
+      const cmds = hbArgs({ tasks, isFull });
+      // The capped key + model are injected by NAME (values from env), never argv. The
+      // management key must never reach the container or its descendants.
+      const { OPENROUTER_MANAGEMENT_KEY: _m, RESULTS_BOT_TOKEN: _r, ...parentEnv } = process.env;
+      const env = { ...parentEnv, PI_RUN_KEY: key, PI_MODEL: model };
+      for (const hbCmd of cmds) {
+        const dockerArgs = hbDockerArgs({ image, network, squidUrl, outMount: outDir, hbCmd });
+        const rr = spawnSync("docker", dockerArgs, { env, encoding: "utf8", stdio: ["ignore", "inherit", "inherit"] });
+        if (rr.status !== 0) throw new Error(`harness-bench container exited ${rr.status}`);
+      }
+      return {
+        result: readHbResults(outDir),
+        generationIds: await generationIdsFromHbRun(outDir),
+      };
+    },
+  };
+}
+
 // ---- CLI ----
 async function main(argv) {
   const args = argv.slice(2);
@@ -286,11 +414,16 @@ async function main(argv) {
   const attempt = nextAttempt(runsDir, type, pr);
   const outRoot = get("--out", join(REPO_ROOT, "results", "harbor", `${type}-pr${pr ?? 0}-a${attempt}`));
 
-  const deps = { ...liveDeps({ mgmt, outRoot }), startedAt: new Date().toISOString(), priorRuns: readRuns(runsDir) };
+  // Pick the benchmark backend's live deps. TB drives Harbor; HB spawns the pinned run
+  // container on the egress-restricted network. Both share the mint/ledger/integrity seams.
+  const backendDeps = activeBenchmark(config) === "harness_bench"
+    ? hbLiveDeps({ mgmt, outRoot, config })
+    : liveDeps({ mgmt, outRoot });
+  const deps = { ...backendDeps, startedAt: new Date().toISOString(), priorRuns: readRuns(runsDir) };
   const result = await runRun({ config, type, pr, author, submission, model, task, attempt, baselineCap, deps });
   const path = writeRun(runsDir, result);
   console.log(`[runner] ${type} → ${path}  pass=${result.median_pass_count} cost=$${result.median_billed_usd}`);
-  if (type === "smoke") console.log(`[runner] smoke gate: ${result.smoke_gate?.pass ? "PASS" : "FAIL"} (${result.median_pass_count} vs ${config.smoke.gate})`);
+  if (type === "smoke") console.log(`[runner] smoke gate: ${result.smoke_gate?.pass ? "PASS" : "FAIL"} (${result.median_pass_count} vs ${benchmarkSections(config).smoke.gate})`);
   process.exit(result.validity?.voided ? 1 : 0);
 }
 
