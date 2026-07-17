@@ -11,7 +11,7 @@ export default function BelowBar({ rows, bar }: { rows: LeaderRow[]; bar: number
   const sorted = [...rows].sort((a, b) => b.pass - a.pass || a.cost_usd - b.cost_usd);
 
   return (
-    <div className="board-card" style={{ marginTop: 24 }}>
+    <div className="board-card board-card--muted" style={{ marginTop: 24 }}>
       <div className="board-card__head">
         <span className="board-card__title">Below the bar</span>
         <span className="board-card__count">
