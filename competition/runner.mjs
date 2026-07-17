@@ -71,7 +71,8 @@ export function nextAttempt(runsDir, type, pr) {
  *  The submission dir is mounted via the PI_SUBMISSION_DIR env var (see liveDeps.runTrial),
  *  not passed as a CLI flag, so it is not an argument here. */
 export function harborArgs({ dataset, tasks, model, outDir, concurrency }) {
-  const args = ["run", "-d", dataset, "--agent-import-path", AGENT_IMPORT, "-m", model, "-n", String(concurrency), "-o", outDir];
+  const piModel = model.startsWith("openrouter/") ? model : `openrouter/${model}`;
+  const args = ["run", "-d", dataset, "--agent-import-path", AGENT_IMPORT, "-m", piModel, "-n", String(concurrency), "-o", outDir];
   const datasetOrg = dataset.split("/", 1)[0];
   for (const t of tasks) args.push("-i", t.includes("/") ? t : `${datasetOrg}/${t}`);
   return args;
