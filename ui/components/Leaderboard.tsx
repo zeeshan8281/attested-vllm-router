@@ -39,7 +39,7 @@ export default function Leaderboard({ rows }: { rows: LeaderRow[] }) {
             return (
               <tr
                 key={e.run_id ?? e.participant}
-                className={clickable ? "link" : ""}
+                className={`${clickable ? "link" : ""}${pos === 1 ? " leader" : ""}`}
                 onClick={() => e.run_id && router.push(`/run/${encodeURIComponent(e.run_id)}`)}
               >
                 <td><span className={`rank${pos <= 3 ? ` rank--${pos}` : ""}`}>{pos}</span></td>
