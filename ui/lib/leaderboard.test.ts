@@ -26,3 +26,19 @@ test("unfrozen bar (-1) → everyone qualifies; void excluded", () => {
   assert.ok(!lb.ranked.some((e) => e.participant === "eve")); // voided out
   assert.equal(lb.below_bar.length, 0); // bar -1 → all qualify
 });
+
+test("per-benchmark board: HB runs excluded from the default (TB) board", () => {
+  const mixed: RunLike[] = [
+    ...runs, // all TB (benchmark absent → terminal_bench)
+    { run_type: "full", benchmark: "harness_bench", author: "carol", run_id: "pr9-hb-full-a1", median_pass_count: 90, median_billed_usd: 0.5 },
+    { run_type: "baseline", benchmark: "harness_bench", author: "_baseline", run_id: "pr0-hb-baseline-a1", median_pass_count: 70, median_billed_usd: 4 },
+  ];
+  // Default board is terminal_bench: carol's cheap HB run must not undercut it.
+  const tb = computeLeaderboard(mixed, 40);
+  assert.equal(tb.baseline?.pass, 40); // TB baseline, not the HB one
+  assert.deepEqual(tb.ranked.map((e) => e.participant), ["bob", "alice"]);
+  // HB board sees only HB runs.
+  const hb = computeLeaderboard(mixed, 60, "harness_bench");
+  assert.equal(hb.baseline?.pass, 70);
+  assert.deepEqual(hb.ranked.map((e) => e.participant), ["carol"]);
+});

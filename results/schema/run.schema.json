@@ -23,8 +23,9 @@
   },
   "properties": {
     "schema_version": { "const": 1 },
-    "run_id": { "type": "string", "description": "pr<n>-<smoke|full|baseline>-a<attempt>" },
+    "run_id": { "type": "string", "description": "pr<n>-[hb-]<smoke|full|baseline>-a<attempt> (the hb- segment marks a harness_bench run)" },
     "run_type": { "enum": ["smoke", "full", "baseline"] },
+    "benchmark": { "enum": ["terminal_bench", "harness_bench"], "description": "which benchmark produced this run; absent in pre-HB files (treated as terminal_bench)" },
     "pr": { "type": ["integer", "string", "null"] },
     "author": { "type": "string" },
     "entry_name": { "type": ["string", "null"] },

@@ -68,6 +68,7 @@ export async function fetchHarness(author: string): Promise<HarnessBundle | null
 export interface RunResult {
   run_id: string;
   run_type: "smoke" | "full" | "baseline";
+  benchmark?: string;
   author: string;
   entry_name?: string | null;
   pi_version?: string | null;
@@ -84,6 +85,7 @@ function rowToRun(r: RunRow): RunResult {
   return {
     run_id: r.run_id,
     run_type: r.run_type as RunResult["run_type"],
+    benchmark: (r as { benchmark?: string }).benchmark ?? "terminal_bench",
     author: r.author,
     entry_name: r.entry_name,
     pi_version: r.pi_version,

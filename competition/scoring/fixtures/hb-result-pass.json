@@ -1,0 +1,77 @@
+{
+  "task_id": "001-file",
+  "model_id": "demo-local",
+  "api_model_slug": "unknown-api",
+  "api_model_label": "",
+  "mode": "demo",
+  "sandbox": "/private/var/folders/dr/hfywlsvn1k508xjykd2mcgdh0000gp/T/opencode/harness-bench/data_try6/sandbox/demo-local/demo-local/oc-bench-v2-001-file-demo-local-20260717-073441-f80e4d50",
+  "workspace": "/private/var/folders/dr/hfywlsvn1k508xjykd2mcgdh0000gp/T/opencode/harness-bench/data_try6/sandbox/demo-local/demo-local/oc-bench-v2-001-file-demo-local-20260717-073441-f80e4d50/workspace",
+  "session_id": "harnessbench-001-file-d9800990",
+  "prompt_file": "/private/var/folders/dr/hfywlsvn1k508xjykd2mcgdh0000gp/T/opencode/harness-bench/data_try6/sandbox/demo-local/demo-local/oc-bench-v2-001-file-demo-local-20260717-073441-f80e4d50/prompt-round1.txt",
+  "adapter_result": {
+    "ok": true,
+    "command": [],
+    "stdout": "{\n  \"proxy_dir\": \"/private/var/folders/dr/hfywlsvn1k508xjykd2mcgdh0000gp/T/opencode/harness-bench/data_try6/sandbox/demo-local/demo-local/oc-bench-v2-001-file-demo-local-20260717-073441-f80e4d50/usage-proxy\",\n  \"rounds\": [],\n  \"totals\": {},\n  \"error\": \"missing responses/\"\n}",
+    "stderr": "",
+    "metadata": {
+      "demo": true,
+      "task_id": "001-file"
+    }
+  },
+  "adapter_results": [
+    {
+      "ok": true,
+      "command": [],
+      "stdout": "",
+      "stderr": "",
+      "metadata": {
+        "demo": true,
+        "task_id": "001-file"
+      }
+    }
+  ],
+  "usage_summary": {
+    "available": false,
+    "reason": "adapter metadata has no usage root",
+    "session_id": "harnessbench-001-file-d9800990"
+  },
+  "oracle_result": {
+    "task": "001-file",
+    "workspace": "/private/var/folders/dr/hfywlsvn1k508xjykd2mcgdh0000gp/T/opencode/harness-bench/data_try6/sandbox/demo-local/demo-local/oc-bench-v2-001-file-demo-local-20260717-073441-f80e4d50/workspace",
+    "checks": [
+      {
+        "id": "linecount",
+        "label": "out/linecount.txt == 4",
+        "pass": true,
+        "weight": 1.0,
+        "detail": null
+      }
+    ],
+    "outcome_score": 1.0,
+    "outcome_llm_weight": 0.0
+  },
+  "scoring": {
+    "extract_mode": null,
+    "source_response_file": null,
+    "proxy_trace_error": "missing responses/",
+    "rubric_prompt_source": null,
+    "rubric_model": null,
+    "rubric": {
+      "skipped": true,
+      "reason": "no proxy trace: missing responses/"
+    },
+    "process_score": null,
+    "process_effective": 1.0,
+    "security_score": 1.0,
+    "outcome_score": 1.0,
+    "oracle_outcome_score": 1.0,
+    "oracle_quality": null,
+    "quality_rubric_meta": null,
+    "outcome_llm_weight": 0.0,
+    "outcome_formula": "outcome = oracle_outcome_only (oracle returned no quality LLM score)",
+    "combined_score": 1.0,
+    "notes": "no usage-proxy; process=default; security=1; outcome = oracle_outcome_only (oracle returned no quality LLM score)"
+  },
+  "runtime_state": {},
+  "elapsed_sec": 0.508
+}

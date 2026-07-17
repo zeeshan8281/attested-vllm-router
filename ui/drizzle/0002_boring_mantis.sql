@@ -1,0 +1,1 @@
+ALTER TABLE "runs" ADD COLUMN "benchmark" text DEFAULT 'terminal_bench' NOT NULL;

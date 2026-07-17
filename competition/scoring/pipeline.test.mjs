@@ -117,3 +117,29 @@ test("H4: writeRun stamps a content digest that verifyRun confirms; tampering is
 test("H4: verifyRun trusts legacy files that carry no digest", () => {
   assert.equal(verifyRun({ run_id: "x", median_billed_usd: 1 }), true);
 });
+
+test("leaderboard is per-benchmark: HB runs never rank on the TB board (and vice versa)", () => {
+  const runs = [
+    // TB runs (benchmark absent on the older one → defaults to terminal_bench)
+    { run_type: "full", benchmark: "terminal_bench", author: "alice", run_id: "pr1-full-a1", median_pass_count: 42, median_billed_usd: 5.0, validity: { voided: false } },
+    { run_type: "full", author: "bob", run_id: "pr2-full-a1", median_pass_count: 41, median_billed_usd: 3.0, validity: { voided: false } },
+    // HB runs alongside — a cheaper HB run must NOT undercut the TB board
+    { run_type: "full", benchmark: "harness_bench", author: "carol", run_id: "pr3-hb-full-a1", median_pass_count: 90, median_billed_usd: 0.5, validity: { voided: false } },
+    { run_type: "baseline", benchmark: "harness_bench", author: "_baseline", run_id: "pr0-hb-baseline-a1", median_pass_count: 70, median_billed_usd: 4.0 },
+  ];
+
+  const tb = generateLeaderboard(runs, { eligibilityBar: 40 }); // benchmark defaults to terminal_bench
+  assert.deepEqual(tb.ranked.map((e) => e.participant), ["bob", "alice"]); // carol's HB run excluded
+  assert.equal(tb.ranked.some((e) => e.participant === "carol"), false);
+
+  const hb = generateLeaderboard(runs, { eligibilityBar: 60, benchmark: "harness_bench" });
+  assert.deepEqual(hb.ranked.map((e) => e.participant), ["carol"]); // only the HB run
+  assert.equal(hb.baseline.pass, 70); // the HB baseline, not the (absent) TB one
+});
+
+test("buildRunResult records the benchmark (defaults to terminal_bench)", () => {
+  const tb = buildRunResult({ runId: "pr1-full-a1", runType: "full", pr: 1, author: "a", trials: [{ pass_count: 1, billed_usd: 0 }] });
+  assert.equal(tb.benchmark, "terminal_bench");
+  const hb = buildRunResult({ runId: "pr1-hb-full-a1", runType: "full", pr: 1, author: "a", benchmark: "harness_bench", trials: [{ pass_count: 1, billed_usd: 0 }] });
+  assert.equal(hb.benchmark, "harness_bench");
+});
