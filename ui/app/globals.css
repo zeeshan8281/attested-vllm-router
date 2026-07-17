@@ -365,7 +365,7 @@ table.board .num, table.board th.num { text-align: right; font-family: var(--fon
 .fr-grid { stroke: color-mix(in srgb, var(--color-muted-foreground) 28%, transparent); stroke-width: 1; }
 .fr-axisline { stroke: var(--color-foreground); stroke-width: 1.5; }
 .frontier circle { transition: r 0.12s ease, opacity 0.12s ease; }
-.frontier circle:hover { opacity: 1; r: 8; }
+.frontier circle:hover { opacity: 1; r: 8; stroke-width: 2.5; }
 
 /* ── task × submission heatmap ── */
 .heatmap { overflow-x: auto; border: 1px solid var(--border); border-radius: var(--radius-lg); }
