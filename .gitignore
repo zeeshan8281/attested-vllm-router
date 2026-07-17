@@ -61,6 +61,9 @@ web_modules/
 
 # Output of 'npm pack'
 *.tgz
+# ...except vendored, checksum-pinned artifacts (pi + harness-bench, D11/D20).
+!vendor/pi/pi.tgz
+!vendor/harness-bench/harness-bench.tgz
 
 # Yarn Integrity file
 .yarn-integrity
