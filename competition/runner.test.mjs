@@ -27,8 +27,8 @@ function harborResult(passByTask) {
 }
 
 test("harborArgs is exact", () => {
-  const a = harborArgs({ dataset: "terminal-bench/terminal-bench-2", tasks: ["fix-git", "pypi-server"], model: "openrouter/z-ai/glm-5.2", outDir: "/o", concurrency: 4 });
-  assert.deepEqual(a, ["run", "-d", "terminal-bench/terminal-bench-2", "--agent-import-path", "pi_agent:PiAgent", "-m", "openrouter/z-ai/glm-5.2", "-n", "4", "-o", "/o", "-t", "fix-git", "-t", "pypi-server"]);
+  const a = harborArgs({ dataset: "terminal-bench/terminal-bench-2-1", tasks: ["fix-git", "pypi-server"], model: "openrouter/z-ai/glm-5.2", outDir: "/o", concurrency: 4 });
+  assert.deepEqual(a, ["run", "-d", "terminal-bench/terminal-bench-2-1", "--agent-import-path", "pi_agent:PiAgent", "-m", "openrouter/z-ai/glm-5.2", "-n", "4", "-o", "/o", "-t", "fix-git", "-t", "pypi-server"]);
 });
 
 test("selectTasks / planFor / keyName", () => {

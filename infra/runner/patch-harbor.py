@@ -1,62 +1,26 @@
 #!/usr/bin/env python3
-"""Patch harbor 0.1.18 for the eval box (runner-setup.md §3a).
+"""Patch Harbor 0.18.0 task compose templates for eval-box egress isolation.
 
-Two patches, both fail-closed (any mismatch = non-zero exit, image build fails):
-
-1. upload_dir `docker cp` semantics (adapter README "Required: Apply Harbor Fix"):
-   `docker cp SRC main:DST` copies SRC *as a subdirectory* when DST already
-   exists, so a task agent that pre-creates /tests sends verifier files to
-   /tests/tests/… and every task fails. Append `/.` to copy contents instead.
-
-2. Task-container network + egress proxy (docker-compose.yml topology, SEC C2c):
-   harbor's two compose templates get replaced with copies that attach the task
-   container to the external `arena-internal` network (overridable via
-   HARBOR_TASK_NETWORK) and receive task-specific proxy vars rather than
-   inheriting the runner's control-plane proxy. Originals are sha256-verified first so a harbor bump
-   can't silently ship templates we'd clobber.
+The upstream runtime now includes the old ``upload_dir`` fix. We only replace its
+two compose templates, after sha256 verification, so every task joins the
+internal-only arena network and receives the task-only proxy configuration.
 """
 
 import hashlib
-import inspect
 import shutil
 import sys
 from pathlib import Path
 
-import harbor.environments.docker.docker as docker_mod
+import harbor.environments.docker as docker_mod
 
-DOCKER_PY = Path(docker_mod.__file__)
-TEMPLATE_DIR = DOCKER_PY.parent
+TEMPLATE_DIR = Path(docker_mod.__file__).parent
 PATCHED_TEMPLATE_DIR = Path(__file__).parent / "compose-templates"
 
-# sha256 of the pristine harbor==0.1.18 files (verified from the PyPI wheel).
+# sha256 of the pristine harbor==0.18.0 compose templates (verified from PyPI).
 ORIGINALS = {
-    "docker.py": "53839939eed6510826cc5ab9189b60806f0b906a573b79bc3c21f94848b353b0",
-    "docker-compose-build.yaml": "9bb8ac899a62ad12d22efb5f1ed1c10d8c9a008517f5c5bb80370d590c17f032",
-    "docker-compose-prebuilt.yaml": "a7ade9a13b6c01210d88e847f76bad3f2522e59afee485c09f4d094a9e65272c",
+    "docker-compose-build.yaml": "e363cbb606a6a2b9781b8e7c26fb31a83140536d4d55c4a3cb937e3d176b762f",
+    "docker-compose-prebuilt.yaml": "1dfdd58a598685bb60fb90ca11c4fc16024b5cb1cdf73d83f8f84a2a4978e4d4",
 }
-
-UPLOAD_DIR_OLD = '''    async def upload_dir(self, source_dir: Path | str, target_dir: str):
-        await self._run_docker_compose_command(
-            [
-                "cp",
-                str(source_dir),
-                f"main:{target_dir}",
-            ],
-            check=True,
-        )'''
-
-UPLOAD_DIR_NEW = '''    async def upload_dir(self, source_dir: Path | str, target_dir: str):
-        # PATCHED (arena eval box): append /. so `docker cp` copies the
-        # directory CONTENTS even when the target already exists.
-        source = str(source_dir).rstrip("/") + "/."
-        await self._run_docker_compose_command(
-            [
-                "cp",
-                source,
-                f"main:{target_dir}",
-            ],
-            check=True,
-        )'''
 
 
 def sha256(path: Path) -> str:
@@ -68,34 +32,23 @@ def main() -> None:
         actual = sha256(TEMPLATE_DIR / name)
         if actual != expected:
             sys.exit(
-                f"REFUSING: {name} is not pristine harbor 0.1.18 "
+                f"REFUSING: {name} is not pristine harbor 0.18.0 "
                 f"(expected {expected}, got {actual}) — harbor version drift? "
                 "Re-derive the patches against the installed version."
             )
 
-    # 1. upload_dir fix
-    text = DOCKER_PY.read_text()
-    if UPLOAD_DIR_OLD not in text:
-        sys.exit("REFUSING: upload_dir source did not match the expected block")
-    DOCKER_PY.write_text(text.replace(UPLOAD_DIR_OLD, UPLOAD_DIR_NEW))
-
-    # 2. compose templates -> arena-internal + task-proxy wiring
+    # Compose templates -> arena-internal + task-proxy wiring.
     for name in ("docker-compose-build.yaml", "docker-compose-prebuilt.yaml"):
         src = PATCHED_TEMPLATE_DIR / name
         if not src.exists():
             sys.exit(f"REFUSING: patched template missing: {src}")
         shutil.copyfile(src, TEMPLATE_DIR / name)
 
-    # verify
-    import importlib
-
-    importlib.reload(docker_mod)
-    src = inspect.getsource(docker_mod.DockerEnvironment.upload_dir)
-    assert 'rstrip("/")' in src, "upload_dir patch did not take"
+    # Verify the replacement templates carry the isolation wiring.
     for name in ("docker-compose-build.yaml", "docker-compose-prebuilt.yaml"):
         t = (TEMPLATE_DIR / name).read_text()
         assert "arena-internal" in t and "HARBOR_TASK_HTTP_PROXY" in t, f"{name} patch did not take"
-    print("harbor patched: upload_dir fix + arena-internal/task-proxy compose templates")
+    print("harbor patched: arena-internal/task-proxy compose templates")
 
 
 if __name__ == "__main__":

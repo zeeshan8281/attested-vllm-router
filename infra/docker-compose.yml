@@ -79,7 +79,7 @@ services:
   # ------------------------------------------------------------------ runner
   runner:
     # Self-hosted GitHub Actions runner with the eval toolchain baked in
-    # (node 22, patched harbor 0.1.18 venv — see infra/runner/Dockerfile).
+    # (node 22, patched Harbor 0.18.0 venv — see infra/runner/Dockerfile).
     # Build from the repo root on the box, or pull and pin a pushed digest:
     #   docker build -f infra/runner/Dockerfile -t arena-eval-runner:v1 .
     image: arena-eval-runner:v1

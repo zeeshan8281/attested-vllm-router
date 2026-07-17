@@ -14,9 +14,9 @@ from `pipeline/`; everything it needs arrives via env set by `runner.ts`:
 Forked from badlogic/pi-terminal-bench; the substantive change is D20 compliance:
 pi is installed from the vendored tarball only, never fetched from the npm registry.
 
-Pinned to harbor 0.1.18 (see pyproject.toml). harbor >=0.18 rewrote this interface
-(ExecInput / create_run_agent_commands removed) — bumping harbor means porting to the
-new CliFlag/EnvVar API.
+Compatible with Harbor 0.18.0. The adapter uses its ``install`` / async ``run``
+interface rather than the retired ``ExecInput`` command list, while retaining the
+vendored-pi checksum gate.
 """
 
 import hashlib
@@ -25,7 +25,7 @@ import os
 import shlex
 from pathlib import Path
 
-from harbor.agents.installed.base import BaseInstalledAgent, ExecInput
+from harbor.agents.installed.base import BaseInstalledAgent, with_prompt_template
 from harbor.environments.base import BaseEnvironment
 from harbor.models.agent.context import AgentContext
 from harbor.models.trial.paths import EnvironmentPaths
@@ -51,20 +51,7 @@ class PiAgent(BaseInstalledAgent):
     def name() -> str:
         return "pi"
 
-    @property
-    def _install_agent_template_path(self) -> Path:
-        return Path(__file__).parent / "install-pi.sh.j2"
-
-    @property
-    def _template_variables(self) -> dict[str, str]:
-        """Expose the expected tarball sha256 to install-pi.sh.j2 so the shell
-        path can independently `sha256sum -c` before `npm install` (SEC C2b —
-        defense in depth; the Python gate in _verify_vendored_pi is primary)."""
-        vars = dict(super()._template_variables)
-        vars["vendor_sha256"] = (os.environ.get("PI_VENDOR_SHA256") or "").strip()
-        return vars
-
-    async def setup(self, environment: BaseEnvironment) -> None:
+    async def install(self, environment: BaseEnvironment) -> None:
         """Upload the vendored pi tarball (checksum-gated) before the install script
         runs, so install.sh can `npm install -g` from it with no registry fetch (D20).
 
@@ -77,12 +64,24 @@ class PiAgent(BaseInstalledAgent):
                 "checksum-verified vendored tarball (D20 / SEC C2b fail-closed)."
             )
         self._verify_vendored_pi(tarball)
-        await environment.exec(command="mkdir -p /installed-agent")
         await environment.upload_file(
             source_path=Path(tarball),
             target_path=_CONTAINER_TARBALL,
         )
-        await super().setup(environment)
+        # Harbor 0.18 delegates installation to this method rather than rendering a
+        # subclass template itself. Render the one checksum value explicitly so the
+        # shell has an independent verification gate before npm can read the tarball.
+        script = self._install_agent_template_path.read_text().replace(
+            "{{ vendor_sha256 }}", expected
+        )
+        await self.exec_as_root(
+            environment,
+            command=f"printf %s {shlex.quote(script)} | bash",
+        )
+
+    @property
+    def _install_agent_template_path(self) -> Path:
+        return Path(__file__).parent / "install-pi.sh.j2"
 
     @staticmethod
     def _verify_vendored_pi(tarball: str) -> None:
@@ -102,9 +101,13 @@ class PiAgent(BaseInstalledAgent):
                 f"vendored pi checksum mismatch: expected {expected}, got {actual}"
             )
 
-    def create_run_agent_commands(self, instruction: str) -> list[ExecInput]:
+    @with_prompt_template
+    async def run(
+        self, instruction: str, environment: BaseEnvironment, context: AgentContext
+    ) -> None:
+        """Run pi in the task container through Harbor's current async agent API."""
         escaped = shlex.quote(instruction)
-        env = {k: os.environ[k] for k in _PROVIDER_KEYS if k in os.environ}
+        env = {k: value for k in _PROVIDER_KEYS if (value := self._get_env(k))}
 
         model_args = ""
         if self.model_name:
@@ -139,10 +142,11 @@ class PiAgent(BaseInstalledAgent):
                 f"{model_args} {escaped} 2>&1 | tee {json_out}"
             )
 
-        return [
-            ExecInput(command=f"mkdir -p {out}", env=env),
-            ExecInput(command=run, env=env),
-        ]
+        # The install script uses nvm because task images do not consistently ship
+        # Node. Source it again for this fresh execution shell before invoking pi.
+        nvm = 'export NVM_DIR="${NVM_DIR:-$HOME/.nvm}"; [ -s "$NVM_DIR/nvm.sh" ] && . "$NVM_DIR/nvm.sh"; '
+        await self.exec_as_agent(environment, command=f"mkdir -p {out}", env=env)
+        await self.exec_as_agent(environment, command=nvm + run, env=env)
 
     def _parse_model_name(self, model_name: str) -> tuple[str, str]:
         """Harbor `provider/model` -> pi (provider, model). Split once, so

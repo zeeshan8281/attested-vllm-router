@@ -10,10 +10,10 @@ export NVM_DIR="$HOME/.nvm"
 nvm install 22
 
 # D20 + SEC C2b: install pi from the vendored tarball ONLY, and verify it here
-# too (defense in depth). PiAgent.setup() already checksum-gated the tarball in
+# too (defense in depth). PiAgent.install() already checksum-gated the tarball in
 # Python before uploading it to /installed-agent/pi.tgz; we re-verify in the
 # shell so the install path is fail-closed even if the upload path ever changes.
-# {{ vendor_sha256 }} is injected from PI_VENDOR_SHA256 by PiAgent._template_variables.
+# {{ vendor_sha256 }} is rendered by PiAgent.install() after that gate passes.
 EXPECTED_SHA256="{{ vendor_sha256 }}"
 if [ -z "$EXPECTED_SHA256" ]; then
   echo "ERROR: no expected sha256 for vendored pi tarball; refusing to install (SEC C2b fail-closed)." >&2
