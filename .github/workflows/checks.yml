@@ -123,9 +123,7 @@ jobs:
       # relaxing it does not expose the LLM key; the judge's secret access is
       # gated separately by the submission_only classification below.
       - name: Trusted-maintainer static suite
-        if: >-
-          steps.paths.outputs.has_submission != 'true' &&
-          contains(fromJSON('["OWNER", "MEMBER", "COLLABORATOR"]'), github.event.pull_request.author_association)
+        if: ${{ steps.paths.outputs.has_submission != 'true' && contains(fromJSON('["OWNER", "MEMBER", "COLLABORATOR"]'), github.event.pull_request.author_association) }}
         run: |
           node --test \
             competition/*.test.mjs \
@@ -137,9 +135,7 @@ jobs:
       # Untrusted authors (CONTRIBUTOR / FIRST_TIME_CONTRIBUTOR / NONE) may only
       # open submission PRs; a non-submission PR from them is rejected.
       - name: Reject non-submission contributor PR
-        if: >-
-          steps.paths.outputs.has_submission != 'true' &&
-          !contains(fromJSON('["OWNER", "MEMBER", "COLLABORATOR"]'), github.event.pull_request.author_association)
+        if: ${{ steps.paths.outputs.has_submission != 'true' && contains(fromJSON('["OWNER", "MEMBER", "COLLABORATOR"]'), github.event.pull_request.author_association) == false }}
         run: |
           echo "Only maintainers may open non-submission PRs; contributor PRs must change only submissions/<github-login>/." >&2
           exit 1
