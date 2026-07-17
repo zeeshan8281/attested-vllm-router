@@ -1,12 +1,12 @@
 {
-  "note": "Model allowlist — the eight originally surveyed open-weights models. :free variants BANNED (enforced in integrity.mjs). SLUGS VERIFIED against the live openrouter.ai/api/v1/models catalog on 2026-07-17. Integrity checks match the generation record's `model` field against `slug`.",
+  "note": "Model allowlist — the eight originally surveyed open-weights models. :free variants BANNED (enforced in integrity.mjs). SLUGS VERIFIED against the live openrouter.ai/api/v1/models catalog on 2026-07-17. Integrity checks match each generation record's `model` against the public `slug` or an exact reviewed `ledger_slugs` resolution; prefix matching is forbidden.",
   "allowlist": [
-    { "id": "mimo-v2.5",         "slug": "xiaomi/mimo-v2.5",            "verified": true },
+    { "id": "mimo-v2.5",         "slug": "xiaomi/mimo-v2.5",            "ledger_slugs": ["xiaomi/mimo-v2.5-20260422"], "verified": true },
     { "id": "mimo-v2.5-pro",     "slug": "xiaomi/mimo-v2.5-pro",        "verified": true },
     { "id": "deepseek-v4-flash", "slug": "deepseek/deepseek-v4-flash",  "verified": true },
     { "id": "deepseek-v4-pro",   "slug": "deepseek/deepseek-v4-pro",    "verified": true },
     { "id": "minimax-m3",        "slug": "minimax/minimax-m3",          "verified": true },
-    { "id": "glm-5.2",           "slug": "z-ai/glm-5.2",                "verified": true },
+    { "id": "glm-5.2",           "slug": "z-ai/glm-5.2",                "ledger_slugs": ["z-ai/glm-5.2-20260616"], "verified": true },
     { "id": "step-3.7-flash",    "slug": "stepfun/step-3.7-flash",      "verified": true },
     { "id": "gpt-oss-120b",      "slug": "openai/gpt-oss-120b",         "verified": true }
   ],

@@ -115,8 +115,8 @@ test("per-record allowlist: a real generation off the allowlist voids; clean set
     cost: async () => ({ usage: 3.0, byok_usage: 0 }),
     runTrial: async () => harborResult({ "fix-git": true }),
     generations: async () => [
-      { id: "gen-1", model: "z-ai/glm-5.2", tokens_prompt: 1000, tokens_completion: 200, cache_read_tokens: 50 },
-      { id: "gen-2", model: "z-ai/glm-5.2", tokens_prompt: 500, tokens_completion: 100, cache_read_tokens: 0 },
+      { id: "gen-1", model: "z-ai/glm-5.2-20260616", tokens_prompt: 1000, tokens_completion: 200, cache_read_tokens: 50 },
+      { id: "gen-2", model: "z-ai/glm-5.2-20260616", tokens_prompt: 500, tokens_completion: 100, cache_read_tokens: 0 },
     ],
   };
   const ok = await runRun({ config: c, type: "full", pr: 3, author: "alice", model: "z-ai/glm-5.2", deps: cleanDeps });

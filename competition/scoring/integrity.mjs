@@ -10,7 +10,18 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
-export const ALLOWLIST = JSON.parse(readFileSync(join(HERE, "models.json"), "utf8")).allowlist.map((m) => m.slug);
+const MODEL_POLICY = JSON.parse(readFileSync(join(HERE, "models.json"), "utf8"));
+export const ALLOWLIST = MODEL_POLICY.allowlist.map((m) => m.slug);
+
+/** OpenRouter accepts stable public aliases but its generation ledger can report
+ * an exact dated model selected behind that alias. Expand only explicitly observed,
+ * reviewed resolutions from models.json — never prefix-match arbitrary suffixes. */
+export function expandLedgerAllowlist(selectable = ALLOWLIST) {
+  const policyBySlug = new Map(MODEL_POLICY.allowlist.map((model) => [model.slug, model]));
+  return [...new Set(selectable.flatMap((slug) => [slug, ...(policyBySlug.get(slug)?.ledger_slugs ?? [])]))];
+}
+
+export const LEDGER_ALLOWLIST = expandLedgerAllowlist();
 
 /** Hard integrity: returns { void, flags }. void ⇒ the run does not score.
  *  Fails CLOSED on missing inputs — an unverifiable run must never score:
@@ -18,7 +29,7 @@ export const ALLOWLIST = JSON.parse(readFileSync(join(HERE, "models.json"), "utf
  *    - empty generations list ⇒ couldn't verify what ran        → void (no-generations)
  *    - a record with no model ⇒ can't check it against allowlist → void (missing-model)
  */
-export function checkIntegrity({ generations = [], keyStatus = null, allowlist = ALLOWLIST }) {
+export function checkIntegrity({ generations = [], keyStatus = null, allowlist = LEDGER_ALLOWLIST }) {
   const allow = new Set(allowlist);
   const flags = [];
   let isVoid = false;

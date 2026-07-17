@@ -1,7 +1,7 @@
 // Offline checks for scoring + integrity. Run: node --test competition/scoring/scoring.test.mjs
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { checkIntegrity, tokenAnomalies } from "./integrity.mjs";
+import { checkIntegrity, expandLedgerAllowlist, tokenAnomalies } from "./integrity.mjs";
 import { median, aggregate, smokeGate, leaderboardEntry, rankLeaderboard } from "./score.mjs";
 
 const ALLOW = ["z-ai/glm-5.2", "openai/gpt-oss-120b"];
@@ -16,6 +16,26 @@ test("integrity: off-allowlist model voids the run", () => {
   const r = checkIntegrity({ generations: [{ model: "anthropic/claude-4" }], keyStatus: { byok_usage: 0 }, allowlist: ALLOW });
   assert.equal(r.void, true);
   assert.equal(r.flags[0].type, "off-allowlist");
+});
+
+test("integrity: exact reviewed OpenRouter alias resolutions are allowed", () => {
+  const allow = expandLedgerAllowlist(["z-ai/glm-5.2", "xiaomi/mimo-v2.5"]);
+  assert.ok(allow.includes("z-ai/glm-5.2-20260616"));
+  assert.ok(allow.includes("xiaomi/mimo-v2.5-20260422"));
+  const clean = checkIntegrity({
+    generations: [{ model: "z-ai/glm-5.2-20260616" }],
+    keyStatus: { byok_usage: 0 },
+    allowlist: allow,
+  });
+  assert.equal(clean.void, false);
+
+  const invented = checkIntegrity({
+    generations: [{ model: "z-ai/glm-5.2-attacker-suffix" }],
+    keyStatus: { byok_usage: 0 },
+    allowlist: allow,
+  });
+  assert.equal(invented.void, true);
+  assert.equal(invented.flags[0].type, "off-allowlist");
 });
 
 test("H1: a generation record with empty/missing model voids (missing-model)", () => {

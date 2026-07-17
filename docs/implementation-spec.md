@@ -216,7 +216,7 @@ Common sequence for both run types:
 3. Mint key: `POST /api/v1/keys/` name `pr-<number>-<smoke|full>-<attempt>`, `limit` = cap (D5).
 4. Run Harbor with the pi agent adapter (§6.2) — `runner.ts` spawns the `harbor` CLI as a subprocess with `--agent-import-path` pointing at `agent/pi_agent.py` (the Node↔Python boundary, D19) and consumes Harbor's JSON output artifacts. Smoke: 3 sequential trials × 16 tasks (`-i` globs from smoke-subset.md §4), concurrency 4; full: 1 trial × 84 tasks, concurrency 4.
 5. Pull the key's generation records (this is the *only* cost source; nothing self-reported).
-6. **Validity assertions** (`ledger.ts`): `byok_usage == 0`; every record's model ∈ allowlist and not `:free`; no records timestamped after teardown (post-teardown record → incident flag in the results file + run voided).
+6. **Validity assertions** (`ledger.ts`): `byok_usage == 0`; every record's model is either an allowlisted public slug or an exact reviewed dated ledger resolution declared for that slug in `models.json`, and is not `:free`; no records timestamped after teardown (post-teardown record → incident flag in the results file + run voided). Prefix matching is forbidden.
 7. Delete the key. Schedule a **T+30min re-check** of the key's ledger (via a `workflow_dispatch`d verification job) to catch post-teardown records that landed late.
 8. Emit results JSON (§7.1), sign, push to `results/runs/` on main via `RESULTS_BOT_TOKEN`.
 9. Smoke only: gate = median pass count ≥ `smoke.gate` (`TBD(probe)`); pass → `full-run.yml` dispatched automatically (D6).

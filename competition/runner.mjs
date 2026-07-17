@@ -16,7 +16,7 @@ import { fileURLToPath } from "node:url";
 import { loadConfig, assertRunnable } from "./scoring/config.mjs";
 import { mintKey, keyStatus, deleteKey, generationRecords } from "./scoring/openrouter.mjs";
 import { generationIdsFromPiOutput, parseHarborResult } from "./scoring/harbor-results.mjs";
-import { checkIntegrity } from "./scoring/integrity.mjs";
+import { checkIntegrity, expandLedgerAllowlist } from "./scoring/integrity.mjs";
 import { budgetCheck, readRuns } from "./scoring/budget.mjs";
 import { aggregate, smokeGate } from "./scoring/score.mjs";
 import { buildRunResult, writeRun } from "./scoring/results.mjs";
@@ -169,7 +169,11 @@ export async function runRun({ config, type, pr, author, submission, model, task
     return voidResult({ runId, type, pr, author, reason: "integrity-read-failed", now: deps.now, startedAt: deps.startedAt });
   }
 
-  const integrity = checkIntegrity({ generations: gens ?? [], keyStatus: finalStatus, allowlist: config.models.allowlist });
+  const integrity = checkIntegrity({
+    generations: gens ?? [],
+    keyStatus: finalStatus,
+    allowlist: expandLedgerAllowlist(config.models.allowlist),
+  });
 
   // Attach the ledger audit trail. Per-trial attribution needs record timestamps (a
   // follow-up); for single-trial runs (full/baseline, D14) the whole run IS trial[0].
