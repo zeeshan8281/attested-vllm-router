@@ -36,6 +36,9 @@ function taskResults(run: RunResult): TaskResult[] {
 function SubmissionDetail({ run, harness }: { run: RunResult; harness: import("@/lib/arena").HarnessFile[] | null }) {
   const tasks = taskResults(run);
   const voided = run.validity?.voided;
+  const passed = tasks.filter((t) => t.passed).length;
+  const total = tasks.length;
+  const pct = total ? Math.round((passed / total) * 100) : 0;
 
   return (
     <div className="wrap page-narrow">
@@ -52,6 +55,10 @@ function SubmissionDetail({ run, harness }: { run: RunResult; harness: import("@
       </p>
 
       <h3>Per-task result</h3>
+      <div className="runsum">
+        <div className="runsum__bar"><span style={{ width: `${pct}%` }} /></div>
+        <span className="runsum__label"><b>{passed}</b> / {total} tasks passed · {pct}%</span>
+      </div>
       <TaskBar tasks={tasks} />
 
       <h3 style={{ marginTop: 28 }}>Where the compute went</h3>
