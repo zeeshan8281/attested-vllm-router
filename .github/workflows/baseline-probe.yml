@@ -19,11 +19,11 @@ on:
         description: "Hard OpenRouter cap for this one calibration key (select before confirming)"
         required: true
         type: choice
-        default: "50"
+        default: "10"
         options:
-          - "25"
-          - "50"
-          - "100"
+          - "5"
+          - "10"
+          - "15"
 
 # Never run two expensive calibration jobs at once.  Do not cancel an already
 # started probe: its result is useful calibration evidence and its OpenRouter key
