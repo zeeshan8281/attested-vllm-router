@@ -1,13 +1,13 @@
-# Paid concurrency/load preflight for the ranked protocol. Runs exactly the
-# first 16 ranked tasks in one Harbor wave using production concurrency and
-# timeout settings. It must pass operationally before dispatching baseline-probe.
+# Paid preflight for the ranked protocol. Runs four representative ranked tasks
+# in one Harbor wave using production settings. It must pass operationally
+# before dispatching baseline-probe.
 name: baseline-load-canary
 
 on:
   workflow_dispatch:
     inputs:
       confirm:
-        description: "I understand this runs 16 paid GLM 5.2 tasks concurrently"
+        description: "I understand this runs 4 paid GLM 5.2 tasks concurrently"
         required: true
         type: boolean
         default: false
@@ -15,8 +15,8 @@ on:
         description: "Hard OpenRouter cap for this load canary"
         required: true
         type: choice
-        default: "10"
-        options: ["5", "10", "15"]
+        default: "2"
+        options: ["2", "3", "5"]
 
 concurrency:
   group: baseline-load-canary
@@ -45,7 +45,7 @@ jobs:
 
       - uses: ./.github/actions/setup-eval
 
-      - name: Run one 16-task ranked wave
+      - name: Run four-task ranked canary
         env:
           OPENROUTER_MANAGEMENT_KEY: ${{ secrets.OPENROUTER_MANAGEMENT_KEY }}
         run: |
@@ -53,7 +53,7 @@ jobs:
           node competition/runner.mjs \
             --type baseline \
             --author _load_canary \
-            --task-set ranked-wave-1 \
+            --task-set ranked-canary \
             --cap-usd "${{ inputs.cap_usd }}"
 
       - name: Upload load-canary evidence

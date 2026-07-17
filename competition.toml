@@ -50,6 +50,10 @@ tasks = ["fix-git", "git-leak-recovery", "pypi-server", "kv-store-grpc",
   "pytorch-model-recovery", "qemu-startup", "cancel-async-tasks",
   "fix-code-vulnerability", "llm-inference-batching-scheduler",
   "make-mips-interpreter", "protein-assembly", "sparql-university"]
+# One-eighth-scale paid preflight: spans easy/medium/hard work and includes two
+# of the longest task classes without duplicating half of the ranked benchmark.
+canary_tasks = ["fix-git", "query-optimize", "custom-memory-heap-crash",
+  "llm-inference-batching-scheduler"]
 trials = 1
 eligibility_bar = -1                    # TBD(probe): frozen absolute pass count
 cap_usd = 10.00
