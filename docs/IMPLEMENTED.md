@@ -18,7 +18,7 @@ Python/`pipeline/arena_pipeline/*.py`, the real implementation is Node `.mjs` un
 | 6 CI workflows | 🟡 | `.github/workflows/{checks,smoke,full-run,leaderboard}.yml` | written per §5–§7; **unrun** (need runner + secrets) |
 | 7 Eval box + egress | 🟡 | `infra/{squid,docker-compose,runner-setup}` | written; **needs hardware** to provision + derive the real allowlist |
 | 8 Results + leaderboard | ✅ | `scoring/results.mjs`, `harbor-results.mjs`, `results/schema/{run,leaderboard}.schema.json` | `run.json` matches §7.1 exactly (validity `byok_zero`/`models_allowlisted`/`post_teardown_records`/`voided`, `openrouter_key_name`, per-trial token breakdown + `generation_ids`); leaderboard CLI verified end-to-end; results are unsigned by design — branch protection + the CI `results/runs/` path gate are the integrity guarantee |
-| 9 Web UI rewire | ✅ | `ui/` (React SPA) + `web/*.html` (static fallback) | v2 SPA: leaderboard + run-detail reading `results/*.json`; v1 grader/receipts/**ethers removed** (bundle 246→190 KB), OAuth kept; typechecks + builds clean. Not visually verified here (no browser) |
+| 9 Web UI rewire | ✅ | `ui/` (React SPA) + `web/*.html` (static fallback) | leaderboard + run-detail reading `results/*.json`; v1 grader/receipts/**ethers** and unused serverless endpoints removed; typechecks + builds clean. Not visually verified here (no browser) |
 | 10 Participant kit | ✅ | `kit/arena.mjs`, `kit/smoke.mjs` | `init`/`check`/`verify-pi`/`smoke`/`report` built + tested. `smoke` cost = the key's own **usage-ledger delta** (`cost_source: "ledger"`), not pi self-report (§6.5); transcript kept as a labeled fallback. Only the Harbor *spawn* needs a key at runtime |
 | 11 Baseline probe + freeze | ⛔ | `runner --type baseline` + `docs/baseline-probe.md` | code path + doc done; **the run needs a key** (fills the two `-1` sentinels) |
 | 12 Improvement-loop skill | ✅* | `kit/skill/SKILL.md` | *built as the **revised** one-pager (D22-minimal); **not** the R1–R6 budgeted-autonomy version in the original text |
@@ -45,5 +45,6 @@ format but unconfirmed without a live key:
 - T+30min ledger re-check (§6.1.7) — deliberately unbuilt (its logic depends on how the ledger
   behaves for a *deleted* key; can't write it correctly without observing the live API).
 
-Everything that is code-and-docs is written, tested (61 node + 6 pytest green), committed, and
-pushed to `origin/v2`. What's left can't be turned into code — it needs the two keys and the box.
+Everything that is code-and-docs is written and committed to `main` in
+`mcclurejt/harness-arena`. The local suite contains 101 Node tests and 7 Python
+adapter tests. The remaining work needs the external keys and eval infrastructure.

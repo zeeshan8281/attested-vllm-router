@@ -1,6 +1,6 @@
 ---
 name: arena-improve
-description: "Use when iterating on an AutoRouter Arena v2 submission to lower its billed OpenRouter cost while holding pass count. Drives the analyze → edit → cheap-trial → confirm loop over the `arena` CLI. Only hard dependencies are the `arena` CLI and a shell; agent-agnostic (Claude Code, pi, Codex)."
+description: "Use when iterating on a Harness Arena submission to lower its billed OpenRouter cost while holding pass count. Drives the analyze → edit → cheap-trial → confirm loop over the `arena` CLI. Only hard dependencies are the `arena` CLI and a shell; agent-agnostic (Claude Code, pi, Codex)."
 ---
 
 # AutoRouter Arena — improvement loop
@@ -39,7 +39,7 @@ Then return to step 1 with the next change.
 
 > **Task-agnosticity.** Your harness must stay general — no task names, baked-in
 > solutions, or benchmark-conditional branching. The judge prompt is public at
-> `judge/prompts/v1.md` and **blocks on `suspicious`**. Read it and self-check before
+> `competition/anti-abuse/judge-prompt.md` and **blocks on `suspicious`**. Read it and self-check before
 > you consider a change a keeper.
 
 > **Watch your spend.** Per-trial billed dollars come from **your own** OpenRouter

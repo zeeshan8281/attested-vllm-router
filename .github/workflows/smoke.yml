@@ -80,12 +80,12 @@ jobs:
           set -euo pipefail
           if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
             PR="${{ github.event.inputs.pr }}"
-            AUTHOR="${{ github.event.inputs.author }}"
             HEAD_SHA="$(gh api "repos/${{ github.repository }}/pulls/$PR" --jq '.head.sha')"
+            AUTHOR="$(gh api "repos/${{ github.repository }}/pulls/$PR" --jq '.user.login')"
           else
             HEAD_SHA="${{ github.event.workflow_run.head_sha }}"
             PR="$(gh api "repos/${{ github.repository }}/commits/$HEAD_SHA/pulls" --jq '.[0].number')"
-            AUTHOR="${{ github.event.workflow_run.head_repository.owner.login }}"
+            AUTHOR="$(gh api "repos/${{ github.repository }}/pulls/$PR" --jq '.user.login')"
           fi
           if [ -z "$PR" ] || [ -z "$HEAD_SHA" ]; then
             echo "Could not resolve PR/head SHA — failing closed." >&2

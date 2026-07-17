@@ -4,7 +4,7 @@ import {
   type Leaderboard, type LeaderRow, type RunResult,
 } from "./arena";
 
-const REPO = "https://github.com/zeeshan8281/arena-router";
+const REPO = "https://github.com/mcclurejt/harness-arena";
 
 // ?run=<id> shows the run-detail view; otherwise the leaderboard.
 function runIdFromUrl(): string | null {
@@ -139,7 +139,7 @@ function Empty({ run }: { run?: string }) {
       <p>{run ? `Run ${run} not found.` : "No leaderboard yet."}</p>
       <p className="muted">
         Results appear here once the pipeline runs (baseline probe → smoke → full).
-        Progress: <a href={`${REPO}/blob/v2/docs/IMPLEMENTED.md`}>IMPLEMENTED.md</a>.
+        Progress: <a href={`${REPO}/blob/main/docs/IMPLEMENTED.md`}>IMPLEMENTED.md</a>.
       </p>
     </section>
   );

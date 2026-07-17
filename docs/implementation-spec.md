@@ -1,5 +1,11 @@
 # Implementation Spec — Harness-Efficiency Competition
 
+> Repository note (2026-07-16): implementation moved from the historical
+> `arena-router` v2 branch to `mcclurejt/harness-arena` on `main`. Repository,
+> branch, and OAuth references below record the design context in which this
+> spec was written; `README.md`, `docs/IMPLEMENTED.md`, and `HANDOFF.md` describe
+> the deployed repository layout.
+
 **Status:** ready for implementation handoff. This document is the authoritative build spec; it is written to be executed by implementation agents working package-by-package (§10) without further design decisions. Where a value cannot be known until the baseline probe runs, it is marked `TBD(probe)` and lives in `competition.toml` (§8) — implementers wire the plumbing, not the number.
 
 Companion docs (policy rationale, already merged into this PR):

@@ -34,4 +34,4 @@ createServer(async (req, res) => {
     res.writeHead(404);
     res.end("not found");
   }
-}).listen(PORT, "0.0.0.0", () => console.log(`attested-router-ui serving on :${PORT}`));
+}).listen(PORT, "0.0.0.0", () => console.log(`harness-arena-ui serving on :${PORT}`));

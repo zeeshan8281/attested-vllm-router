@@ -1,10 +1,10 @@
-// v2 UI data layer — reads the static results/ JSON the pipeline commits (spec §7.3).
+// UI data layer — reads the static results/ JSON the pipeline commits (spec §7.3).
 // No grader, no receipts, no ethers: the score is OpenRouter billed dollars, and the
 // audit trail is the generation IDs in each run file.
 
 const BASE =
   import.meta.env.VITE_RESULTS_BASE ||
-  "https://raw.githubusercontent.com/zeeshan8281/arena-router/v2";
+  "https://raw.githubusercontent.com/mcclurejt/harness-arena/main";
 
 export interface LeaderRow {
   rank: number | null;

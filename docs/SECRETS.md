@@ -5,7 +5,7 @@ Two homes: the **GitHub `eval-runner` environment** (for CI, spec §3) and a loc
 go in the repo — `.env` is gitignored; `.env.example` is the template.
 
 ## GitHub `eval-runner` environment (CI)
-Add at: **repo → Settings → Environments → `eval-runner` → Add secret** (already created).
+Create the environment and add its secrets at: **repo → Settings → Environments → `eval-runner`**.
 
 | Secret | Purpose | Who needs it |
 |--------|---------|--------------|

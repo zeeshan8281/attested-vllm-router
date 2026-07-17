@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://github.com/zeeshan8281/arena-router/results/schema/run.schema.json",
+  "$id": "https://raw.githubusercontent.com/mcclurejt/harness-arena/main/results/schema/run.schema.json",
   "title": "Arena run result",
   "description": "Per-run results file (spec §7.1). Emitted by competition/scoring/results.mjs buildRunResult().",
   "type": "object",

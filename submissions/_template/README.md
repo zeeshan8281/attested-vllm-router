@@ -1,4 +1,4 @@
-# AutoRouter Arena v2 — participant quickstart
+# Harness Arena — participant quickstart
 
 A harness-efficiency competition. You ship a **pi configuration** — plugins, skills,
 profiles, settings — that solves Terminal-Bench tasks for as **few billed OpenRouter
@@ -43,7 +43,7 @@ matches `competition.toml`.
 
 Your harness must be **general**. No task names, no baked-in solutions, no
 benchmark-conditional branching. A static tripwire plus a public LLM judge
-(`judge/prompts/v1.md`) review every diff; the judge **blocks on `suspicious`**.
+(`competition/anti-abuse/judge-prompt.md`) review every diff; the judge **blocks on `suspicious`**.
 Read the judge prompt and self-assess before opening a PR — it is public by design.
 
 ## How you're ranked

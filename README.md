@@ -52,7 +52,7 @@ adapter has a separate pytest suite. Summary:
 | **`competition/anti-abuse/`** — checks, tripwire, judge (WP4/5) | ✅ judge → Anthropic (D13); tripwire strings curated |
 | **`competition/scoring/`** + `runner.mjs` — ledger/integrity/budget/results/runner (WP3/6/8) | ✅ built + tested; live cost-ledger validation needs a key |
 | **`kit/`** — `arena` CLI + skill (WP10/12) | ✅ init/check/verify-pi/smoke/report; smoke spawn needs a key at runtime |
-| **`ui/`** — v2 React SPA (WP9) + `web/` static fallback | ✅ leaderboard + run-detail reading `results/*.json`; v1 attestation/ethers removed, OAuth kept |
+| **`ui/`** — React SPA (WP9) + `web/` static fallback | ✅ leaderboard + run-detail reading `results/*.json`; no application backend |
 | **`.github/workflows/`** + `infra/` (WP6/7) | 🟡 written; unrun (need the eval box + secrets) |
 | Baseline probe → freeze gate numbers (WP11) | ⛔ needs an OpenRouter key |
 

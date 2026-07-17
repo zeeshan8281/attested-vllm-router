@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://github.com/zeeshan8281/arena-router/results/schema/leaderboard.schema.json",
+  "$id": "https://raw.githubusercontent.com/mcclurejt/harness-arena/main/results/schema/leaderboard.schema.json",
   "title": "Arena leaderboard",
   "description": "Regenerated after every full run (spec §7.2) by results.mjs generateLeaderboard().",
   "type": "object",

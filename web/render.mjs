@@ -1,4 +1,4 @@
-// Pure render helpers for the v2 static web views (spec §7.3). No framework, no build —
+// Pure render helpers for the static web views (spec §7.3). No framework, no build —
 // leaderboard.html / run.html import these and wire fetch + DOM. Kept pure so they're
 // node-testable without a browser.
 
