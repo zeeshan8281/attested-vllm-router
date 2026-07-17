@@ -439,3 +439,9 @@ table.board tbody tr.leader td:first-child { box-shadow: inset 3px 0 0 #d4a017; 
 .hardest__list { list-style: decimal inside; margin: 0; padding: 0; display: grid; gap: 8px; }
 .hardest__list li { display: flex; align-items: baseline; gap: 10px; font-family: var(--font-mono); font-size: 13px; }
 .hardest__rate { margin-left: auto; color: var(--color-muted-foreground); font-size: 12px; }
+
+/* Run detail — pass/fail summary bar */
+.runsum { display: flex; align-items: center; gap: 12px; margin: 8px 0 16px; }
+.runsum__bar { flex: 1; height: 8px; border-radius: var(--radius-full); background: color-mix(in srgb, var(--color-destructive) 22%, transparent); overflow: hidden; }
+.runsum__bar span { display: block; height: 100%; background: var(--color-ok); }
+.runsum__label { font-family: var(--font-mono); font-size: 12px; color: var(--color-muted-foreground); white-space: nowrap; }
