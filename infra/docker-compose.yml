@@ -136,9 +136,9 @@ services:
       # created here with stable names Harbor can attach to.
       - /var/run/docker.sock:/var/run/docker.sock
       # Harbor passes absolute result/log paths to that host daemon for task
-      # bind mounts. This MUST be a host bind mount (not a Docker volume), so
-      # the runner and sibling task containers resolve the same filesystem path.
-      - ${HARNESS_ARENA_WORK_DIR:-/var/lib/harness-arena/runner-work}:/actions-runner/_work
+      # bind mounts. This MUST be a host bind mount at the identical absolute
+      # path, not a Docker volume or a differently-mapped host directory.
+      - ${HARNESS_ARENA_WORK_DIR:-/actions-runner/_work}:/actions-runner/_work
     networks:
       # SEC C2c: internal-only. The runner egresses solely via runner-squid (see the
       # HTTP(S)_PROXY env above); it has NO direct bridge to the internet, so a
