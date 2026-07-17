@@ -424,3 +424,5 @@ table.board .num, table.board th.num { text-align: right; font-family: var(--fon
 
 /* Below-the-bar reads as secondary to the main leaderboard */
 .board-card--muted { background: var(--color-muted); box-shadow: none; }
+.board-card--muted .board-card__title { color: var(--color-muted-foreground); font-weight: 500; }
+.board-card--muted td { color: var(--color-muted-foreground); }
