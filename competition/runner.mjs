@@ -135,10 +135,14 @@ export function harborArgs({ dataset, tasks, model, outDir, concurrency, agentTi
 /** harness-bench CLI invocation(s) for one trial (pure — the seam tests assert this exactly).
  *  HB `run-suite` has no id-list filter, so a full/baseline run uses one `run-suite`, while a
  *  smoke/canary run (explicit id list) uses one `run-task` per id. Returns an array of arg
- *  vectors so the caller runs one process per element. */
-export function hbArgs({ tasks, isFull }) {
-  if (isFull) return [["run-suite", "--harness", "pi", "--mode", "live"]];
-  return tasks.map((t) => ["run-task", "--task", t, "--harness", "pi", "--mode", "live"]);
+ *  vectors so the caller runs one process per element. The HB CLI exposes no `run-suite`/
+ *  `run-task` console script — it is invoked as `python -m <runner> <subcommand>` (Dockerfile
+ *  has no ENTRYPOINT), so each vector is prefixed with the module runner (config
+ *  [harness_bench].runner, default harnessbench.cli). */
+export function hbArgs({ tasks, isFull, runner = "harnessbench.cli" }) {
+  const py = ["python", "-m", runner];
+  if (isFull) return [[...py, "run-suite", "--harness", "pi", "--mode", "live"]];
+  return tasks.map((t) => [...py, "run-task", "--task", t, "--harness", "pi", "--mode", "live"]);
 }
 
 /** `docker run` wrapper (pure — asserted by the seam tests) that executes one `harnessbench.cli`
@@ -501,7 +505,7 @@ function hbLiveDeps({ mgmt, outRoot, config }) {
       mkdirSync(outDir, { recursive: true });
       // Full/baseline run entire in-scope set (run-suite); smoke/canary is an explicit id list.
       const isFull = tasks.length !== (config.harness_bench?.smoke?.tasks?.length ?? -1);
-      const cmds = hbArgs({ tasks, isFull });
+      const cmds = hbArgs({ tasks, isFull, runner: hb.runner ?? "harnessbench.cli" });
       // The capped key + model are injected by NAME (values from env), never argv. The
       // management key must never reach the container or its descendants.
       const { OPENROUTER_MANAGEMENT_KEY: _m, RESULTS_BOT_TOKEN: _r, ...parentEnv } = process.env;

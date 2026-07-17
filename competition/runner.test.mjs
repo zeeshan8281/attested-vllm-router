@@ -109,18 +109,22 @@ test("backend seam: terminal_bench (default) is unchanged — 84 tasks, harbor p
 
 test("hbArgs: full uses one run-suite; smoke uses one run-task per id", () => {
   assert.deepEqual(hbArgs({ tasks: [], isFull: true }), [
-    ["run-suite", "--harness", "pi", "--mode", "live"],
+    ["python", "-m", "harnessbench.cli", "run-suite", "--harness", "pi", "--mode", "live"],
   ]);
   assert.deepEqual(hbArgs({ tasks: ["002-exec", "005-email-triage"], isFull: false }), [
-    ["run-task", "--task", "002-exec", "--harness", "pi", "--mode", "live"],
-    ["run-task", "--task", "005-email-triage", "--harness", "pi", "--mode", "live"],
+    ["python", "-m", "harnessbench.cli", "run-task", "--task", "002-exec", "--harness", "pi", "--mode", "live"],
+    ["python", "-m", "harnessbench.cli", "run-task", "--task", "005-email-triage", "--harness", "pi", "--mode", "live"],
+  ]);
+  // Honors a configured runner module.
+  assert.deepEqual(hbArgs({ tasks: [], isFull: true, runner: "harnessbench.cli" })[0].slice(0, 3), [
+    "python", "-m", "harnessbench.cli",
   ]);
 });
 
 test("hbDockerArgs is exact: egress-restricted network, proxy env, key-by-name, no mgmt key", () => {
   const a = hbDockerArgs({
     image: "arena-hb-run:pinned", network: "arena-internal", squidUrl: "http://squid:3128",
-    outMount: "/o/trial-0", hbCmd: ["run-suite", "--harness", "pi", "--mode", "live"],
+    outMount: "/o/trial-0", hbCmd: ["python", "-m", "harnessbench.cli", "run-suite", "--harness", "pi", "--mode", "live"],
   });
   assert.deepEqual(a, [
     "run", "--rm",
@@ -131,7 +135,7 @@ test("hbDockerArgs is exact: egress-restricted network, proxy env, key-by-name, 
     "-e", "PI_RUN_KEY", "-e", "PI_MODEL", "-e", "HARNESSBENCH_SKIP_PROCESS_GRADE=1",
     "-v", "/o/trial-0:/results",
     "arena-hb-run:pinned",
-    "run-suite", "--harness", "pi", "--mode", "live",
+    "python", "-m", "harnessbench.cli", "run-suite", "--harness", "pi", "--mode", "live",
   ]);
   // The capped key + model are passed by NAME only (never a literal value in argv).
   assert.equal(a.includes("PI_RUN_KEY"), true);
