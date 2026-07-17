@@ -70,7 +70,7 @@ export default function Frontier({ lb }: { lb: Leaderboard }) {
         <g key={e.run_id ?? e.participant} style={{ cursor: e.run_id ? "pointer" : "default" }}
           onClick={() => e.run_id && router.push(`/run/${e.run_id}`)}>
           <circle cx={sx(e.pass)} cy={sy(e.cost_usd)} r="6" fill={e.qualified ? "#16a34a" : "#dc2626"} opacity="0.85" stroke="#fff" strokeWidth="1.5">
-            <title>{e.participant} — {e.pass} passed · {usd(e.cost_usd)}{e.qualified ? "" : " (below bar)"}</title>
+            <title>{e.participant} — {e.pass} passed · {usd(e.cost_usd)} · {usd(e.cost_usd / Math.max(e.pass, 1))}/task{e.qualified ? "" : " · below bar"}</title>
           </circle>
         </g>
       ))}
