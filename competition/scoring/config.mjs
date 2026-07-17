@@ -113,6 +113,12 @@ export function assertRankedProtocol(config) {
   const ranked = new Set(tasks);
   const missingSmoke = smoke.filter((task) => !ranked.has(task));
   if (missingSmoke.length) throw new Error(`full.tasks must include every smoke task: ${missingSmoke.join(", ")}`);
+  const canary = config?.full?.canary_tasks ?? [];
+  if (canary.length !== 4 || new Set(canary).size !== 4) {
+    throw new Error(`full.canary_tasks must contain exactly 4 unique task IDs (got ${canary.length}/${new Set(canary).size})`);
+  }
+  const unknownCanary = canary.filter((task) => !ranked.has(task));
+  if (unknownCanary.length) throw new Error(`full.canary_tasks must be ranked tasks: ${unknownCanary.join(", ")}`);
   if (config?.full?.concurrency !== 16) throw new Error("full.concurrency must be 16");
   if (config?.full?.agent_timeout_multiplier !== 0.4) throw new Error("full.agent_timeout_multiplier must be 0.4");
   const wall = Number(config?.full?.wall_timeout_seconds);

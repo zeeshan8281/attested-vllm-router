@@ -37,8 +37,8 @@ export function selectTasks(config, type, allTasks, taskOverride, taskSetOverrid
     return [taskOverride];
   }
   if (taskSetOverride) {
-    if (taskSetOverride !== "ranked-wave-1") throw new Error(`unknown task set: ${taskSetOverride}`);
-    const selected = config.full.tasks.slice(0, 16);
+    if (taskSetOverride !== "ranked-canary") throw new Error(`unknown task set: ${taskSetOverride}`);
+    const selected = config.full.canary_tasks;
     const unknown = selected.filter((task) => !allTasks.includes(task));
     if (unknown.length) throw new Error(`configured task is outside the scored pool: ${unknown.join(", ")}`);
     return selected;
@@ -397,8 +397,8 @@ async function main(argv) {
     console.error("--task-set is permitted only for a manual baseline load canary");
     process.exit(2);
   }
-  if (taskSet && taskSet !== "ranked-wave-1") {
-    console.error("--task-set must be ranked-wave-1");
+  if (taskSet && taskSet !== "ranked-canary") {
+    console.error("--task-set must be ranked-canary");
     process.exit(2);
   }
   const baselineCap = hasCapArg ? Number(capArg) : undefined;

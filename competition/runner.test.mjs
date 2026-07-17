@@ -66,9 +66,9 @@ test("selectTasks / planFor / keyName", () => {
   assert.deepEqual(selectTasks(c, "full", pool), c.full.tasks);
   assert.deepEqual(c.full.tasks.filter((task) => !pool.includes(task)), []);
   assert.deepEqual(selectTasks(c, "baseline", pool, "fix-git"), ["fix-git"]);
-  assert.deepEqual(selectTasks(c, "baseline", pool, undefined, "ranked-wave-1"), c.full.tasks.slice(0, 16));
+  assert.deepEqual(selectTasks(c, "baseline", pool, undefined, "ranked-canary"), c.full.canary_tasks);
   assert.throws(() => selectTasks(c, "baseline", pool, "missing"), /unknown scored task/);
-  assert.throws(() => selectTasks(c, "baseline", pool, "fix-git", "ranked-wave-1"), /mutually exclusive/);
+  assert.throws(() => selectTasks(c, "baseline", pool, "fix-git", "ranked-canary"), /mutually exclusive/);
   assert.deepEqual(planFor(c, "smoke"), { cap: 1.5, trials: 3, capExempt: false });
   assert.deepEqual(planFor(c, "baseline"), { cap: 10, trials: 1, capExempt: true });
   assert.deepEqual(planFor(c, "baseline", 50), { cap: 50, trials: 1, capExempt: true });

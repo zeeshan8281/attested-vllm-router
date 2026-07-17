@@ -14,6 +14,9 @@ test("real competition.toml round-trips", () => {
   assert.equal(c.benchmark.concurrency, 4);
   assert.equal(c.full.tasks.length, 32);
   assert.equal(new Set(c.full.tasks).size, 32);
+  assert.deepEqual(c.full.canary_tasks, [
+    "fix-git", "query-optimize", "custom-memory-heap-crash", "llm-inference-batching-scheduler",
+  ]);
   assert.equal(c.full.concurrency, 16);
   assert.equal(c.full.agent_timeout_multiplier, 0.4);
   assert.equal(c.full.wall_timeout_seconds, 1620);
@@ -36,6 +39,9 @@ test("ranked protocol is fixed, contains smoke, and stays below 30 minutes", () 
   const duplicate = structuredClone(c);
   duplicate.full.tasks[31] = duplicate.full.tasks[0];
   assert.throws(() => assertRankedProtocol(duplicate), /32 unique/);
+  const invalidCanary = structuredClone(c);
+  invalidCanary.full.canary_tasks[3] = invalidCanary.full.canary_tasks[0];
+  assert.throws(() => assertRankedProtocol(invalidCanary), /4 unique/);
 });
 
 test("M11: real config's TOML allowlist matches models.json exactly (loadConfig asserts it)", () => {

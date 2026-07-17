@@ -68,6 +68,12 @@ full-pool correlation audits.
 | 31 | protein-assembly | scientific-computing | hard | 1800s |
 | 32 | sparql-university | data-querying | hard | 900s |
 
+Before a paid 32-task calibration, the load canary runs four tasks together:
+`fix-git`, `query-optimize`, `custom-memory-heap-crash`, and
+`llm-inference-batching-scheduler`. This one-eighth-scale preflight spans three
+difficulty levels, four categories, and both 900- and 1800-second task classes.
+Its default OpenRouter cap is $2.
+
 ## Validation
 
 After freezing a baseline, compare at least two materially different harnesses
