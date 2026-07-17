@@ -34,7 +34,20 @@ export default function BelowBar({ rows, bar }: { rows: LeaderRow[]; bar: number
                 className={clickable ? "link" : ""}
                 onClick={() => e.run_id && router.push(`/run/${encodeURIComponent(e.run_id)}`)}
               >
-                <td>{e.participant}</td>
+                <td>
+                  <span className="user-cell">
+                    <img className="user-cell__avatar" src={githubAvatar(e.participant)} alt="" loading="lazy" />
+                    <a
+                      className="user-cell__name"
+                      href={githubUrl(e.participant)}
+                      target="_blank"
+                      rel="noreferrer noopener"
+                      onClick={(ev) => ev.stopPropagation()}
+                    >
+                      {e.participant}
+                    </a>
+                  </span>
+                </td>
                 <td className="num">{e.pass}</td>
                 <td className="num">{usd(e.cost_usd)}</td>
                 <td className="num">+{Math.max(bar - e.pass, 0)}</td>
