@@ -337,13 +337,15 @@ jobs:
       # artifact rather than writing to the DB from here.
       - name: Record judge outcome for reporter
         if: always()
+        env:
+          JUDGE_OVERRIDDEN: ${{ contains(github.event.pull_request.labels.*.name, 'judge-override') }}
         run: |
           node -e '
             const fs=require("fs");
             let v={};
             try { v=JSON.parse(fs.readFileSync(process.env.RUNNER_TEMP+"/verdict.json","utf8")); } catch {}
             const verdict=v.verdict||"error";
-            const overridden=${{ contains(github.event.pull_request.labels.*.name, "judge-override") }};
+            const overridden=process.env.JUDGE_OVERRIDDEN==="true";
             const denied = verdict!=="clean" && !overridden;
             const rec={
               pr: "${{ github.event.pull_request.number }}",
