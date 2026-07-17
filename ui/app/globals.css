@@ -314,7 +314,7 @@ table.board .num, table.board th.num { text-align: right; font-family: var(--fon
 .taskcell.pass { background: #e7f6ec; color: var(--ok); }
 .taskcell.fail { background: #fbe7e7; color: var(--destructive); }
 .taskcell.sel { border-color: var(--foreground); }
-.taskdetail { background: var(--secondary); border: 1px solid var(--border); border-radius: var(--radius-lg); padding: 14px 16px; }
+.taskdetail { background: var(--secondary); border: 1px solid var(--color-border); border-radius: var(--radius-lg); padding: 14px 16px; }
 .taskdetail__head { display: flex; align-items: center; gap: 10px; font-family: var(--font-mono); }
 .taskdetail__body { font-size: 13px; margin: 8px 0; }
 .taskdetail__links { font-size: 13px; }
@@ -331,18 +331,18 @@ table.board .num, table.board th.num { text-align: right; font-family: var(--fon
 .taskcell.pass { background: #dcfce7; color: #15803d; }
 .taskcell.fail { background: #fee2e2; color: #b91c1c; }
 .taskcell.sel { outline: 2px solid var(--foreground); }
-.taskdetail { background: var(--secondary); border: 1px solid var(--border); border-radius: var(--radius-lg); padding: 14px 16px; }
+.taskdetail { background: var(--secondary); border: 1px solid var(--color-border); border-radius: var(--radius-lg); padding: 14px 16px; }
 .taskdetail__head { display: flex; align-items: center; gap: 10px; font-family: var(--font-mono); font-size: 14px; }
 .taskdetail__body { display: flex; flex-wrap: wrap; gap: 18px; font-size: 13px; margin: 10px 0; }
 .taskdetail__body .kv code { font-size: 12px; }
 .taskdetail__links { font-size: 13px; }
 .usage { width: 100%; border-collapse: collapse; margin: 8px 0; }
-.usage th, .usage td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--border); font-size: 13px; }
+.usage th, .usage td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--color-border); font-size: 13px; }
 .usage th { color: var(--muted-foreground); font-weight: 600; font-size: 11px; text-transform: uppercase; letter-spacing: .03em; }
 .usage td.num, .usage th.num { text-align: right; font-variant-numeric: tabular-nums; font-family: var(--font-mono); }
 .usage code { font-size: 12px; }
-.harness { border: 1px solid var(--border); border-radius: var(--radius-lg); overflow: hidden; }
-.harness__file + .harness__file { border-top: 1px solid var(--border); }
+.harness { border: 1px solid var(--color-border); border-radius: var(--radius-lg); overflow: hidden; }
+.harness__file + .harness__file { border-top: 1px solid var(--color-border); }
 .harness__name { width: 100%; text-align: left; background: none; border: 0; padding: 10px 14px; cursor: pointer; display: flex; align-items: center; gap: 8px; font-family: var(--font-mono); font-size: 13px; }
 .harness__name:hover { background: var(--secondary); }
 .harness__chev { color: var(--muted-foreground); }
@@ -369,10 +369,10 @@ table.board .num, table.board th.num { text-align: right; font-family: var(--fon
 .frontier circle:hover { opacity: 1; r: 8; stroke-width: 2.5; }
 
 /* ── task × submission heatmap ── */
-.heatmap { overflow-x: auto; border: 1px solid var(--border); border-radius: var(--radius-lg); }
+.heatmap { overflow-x: auto; border: 1px solid var(--color-border); border-radius: var(--radius-lg); }
 .heatmap table { border-collapse: collapse; font-size: 12px; }
 .heatmap th, .heatmap td { padding: 3px 6px; white-space: nowrap; }
-.heatmap thead th { position: sticky; top: 0; background: var(--card); color: var(--muted-foreground); font-weight: 600; font-size: 11px; border-bottom: 1px solid var(--border); }
+.heatmap thead th { position: sticky; top: 0; background: var(--card); color: var(--muted-foreground); font-weight: 600; font-size: 11px; border-bottom: 1px solid var(--color-border); }
 .heatmap th.hm-col { text-align: left; }
 .heatmap th.hm-col span { display: inline-block; max-width: 84px; overflow: hidden; text-overflow: ellipsis; }
 .hm-task { font-family: var(--font-mono); text-align: left; position: sticky; left: 0; background: var(--background); }
@@ -410,7 +410,7 @@ table.board .num, table.board th.num { text-align: right; font-family: var(--fon
 .heatmap tbody tr.hm-unsolved:hover { background: rgba(220,38,38,.1); }
 
 .hm-controls { display: flex; align-items: center; gap: 8px; margin: 4px 0 8px; font-size: 12px; }
-.hm-sort { border: 1px solid var(--border); background: var(--card); border-radius: 999px; padding: 3px 10px; cursor: pointer; font-size: 12px; }
+.hm-sort { border: 1px solid var(--color-border); background: var(--card); border-radius: 999px; padding: 3px 10px; cursor: pointer; font-size: 12px; }
 .hm-sort.on { background: var(--foreground); color: var(--background); border-color: var(--foreground); }
 
 /* ─────────────────────────  How it works  ───────────────────────── */
