@@ -1,5 +1,6 @@
 import { fetchLeaderboard } from "@/lib/arena";
 import Leaderboard from "@/components/Leaderboard";
+import Frontier from "@/components/Frontier";
 
 // Always fresh off the DB (or committed JSON) — gameplan #2/#3.
 export const dynamic = "force-dynamic";
@@ -25,6 +26,16 @@ export default async function Home() {
           Baseline (vanilla pi + GLM 5.2): <b>{lb.baseline.pass}</b> passed at{" "}
           <b>${lb.baseline.cost_usd.toFixed(4)}</b> · eligibility bar <b>{lb.eligibility_bar}</b> passed.
         </p>
+      )}
+
+      {lb && (lb.ranked.length + lb.below_bar.length) > 0 && (
+        <section className="fr-wrap">
+          <div className="fr-head">
+            <h2>Cost vs. tasks passed</h2>
+            <span className="legend"><i className="dot pass" /> qualified <i className="dot fail" /> below bar · dashed line = efficient frontier</span>
+          </div>
+          <Frontier lb={lb} />
+        </section>
       )}
 
       <Leaderboard rows={lb?.ranked ?? []} />

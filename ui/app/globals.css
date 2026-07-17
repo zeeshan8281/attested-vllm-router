@@ -347,3 +347,12 @@ table.board .num, table.board th.num { text-align: right; font-family: var(--fon
 .bc-x { font-size: 8.5px; fill: var(--muted-foreground); }
 .bc-x.sel { fill: var(--foreground); font-weight: 700; }
 .bc-bar:hover rect[rx] { opacity: 1; }
+
+/* ── cost-vs-pass frontier ── */
+.fr-wrap { margin: 8px 0 28px; }
+.fr-head { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; margin-bottom: 6px; }
+.fr-head h2 { margin: 0; font-family: var(--font-heading); font-size: 18px; }
+.frontier { width: 100%; height: auto; display: block; border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--card); padding: 4px; }
+.fr-axis { font-size: 10px; fill: var(--muted-foreground); font-family: var(--font-mono); }
+.fr-label { font-size: 11px; fill: var(--muted-foreground); }
+.frontier circle:hover { opacity: 1; r: 7; }
