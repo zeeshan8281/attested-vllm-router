@@ -313,7 +313,7 @@ table.board .num, table.board th.num { text-align: right; font-family: var(--fon
 .taskcell { font-family: var(--font-mono); font-size: 11px; padding: 3px 7px; border-radius: var(--radius-md); border: 1px solid transparent; cursor: pointer; }
 .taskcell.pass { background: #e7f6ec; color: var(--ok); }
 .taskcell.fail { background: #fbe7e7; color: var(--destructive); }
-.taskcell.sel { border-color: var(--foreground); }
+.taskcell.sel { border-color: var(--color-foreground); }
 .taskdetail { background: var(--color-secondary); border: 1px solid var(--color-border); border-radius: var(--radius-lg); padding: 14px 16px; }
 .taskdetail__head { display: flex; align-items: center; gap: 10px; font-family: var(--font-mono); }
 .taskdetail__body { font-size: 13px; margin: 8px 0; }
@@ -330,7 +330,7 @@ table.board .num, table.board th.num { text-align: right; font-family: var(--fon
 .taskcell { font-family: var(--font-mono); font-size: 11px; padding: 4px 8px; border-radius: var(--radius-md); border: 1px solid transparent; cursor: pointer; font-weight: 600; }
 .taskcell.pass { background: #dcfce7; color: #15803d; }
 .taskcell.fail { background: #fee2e2; color: #b91c1c; }
-.taskcell.sel { outline: 2px solid var(--foreground); }
+.taskcell.sel { outline: 2px solid var(--color-foreground); }
 .taskdetail { background: var(--color-secondary); border: 1px solid var(--color-border); border-radius: var(--radius-lg); padding: 14px 16px; }
 .taskdetail__head { display: flex; align-items: center; gap: 10px; font-family: var(--font-mono); font-size: 14px; }
 .taskdetail__body { display: flex; flex-wrap: wrap; gap: 18px; font-size: 13px; margin: 10px 0; }
@@ -353,7 +353,7 @@ table.board .num, table.board th.num { text-align: right; font-family: var(--fon
 .barchart { width: 100%; height: auto; display: block; margin: 8px 0 4px; font-family: var(--font-mono); }
 .bc-axis { font-size: 9px; fill: var(--color-muted-foreground); }
 .bc-x { font-size: 8.5px; fill: var(--color-muted-foreground); }
-.bc-x.sel { fill: var(--foreground); font-weight: 700; }
+.bc-x.sel { fill: var(--color-foreground); font-weight: 700; }
 .bc-bar:hover rect[rx] { opacity: 1; }
 
 /* ── cost-vs-pass frontier ── */
@@ -376,7 +376,7 @@ table.board .num, table.board th.num { text-align: right; font-family: var(--fon
 .heatmap th.hm-col { text-align: left; }
 .heatmap th.hm-col span { display: inline-block; max-width: 84px; overflow: hidden; text-overflow: ellipsis; }
 .hm-task { font-family: var(--font-mono); text-align: left; position: sticky; left: 0; background: var(--background); }
-.hm-task a { color: var(--foreground); text-decoration: none; }
+.hm-task a { color: var(--color-foreground); text-decoration: none; }
 .hm-task a:hover { color: var(--primary); }
 .hm-rate { width: 92px; }
 .hm-ratebar { display: inline-block; width: 46px; height: 7px; background: var(--color-secondary); border-radius: 999px; overflow: hidden; vertical-align: middle; }
@@ -387,7 +387,7 @@ table.board .num, table.board th.num { text-align: right; font-family: var(--fon
 .hm-cell.pass { background: #16a34a; }
 .hm-cell.fail { background: #fca5a5; }
 .hm-cell.none { background: var(--color-secondary); }
-.hm-c a:hover .hm-cell { outline: 2px solid var(--foreground); }
+.hm-c a:hover .hm-cell { outline: 2px solid var(--color-foreground); }
 
 .hm-legend { display: inline-flex; align-items: center; gap: 6px; margin-left: 12px; font-size: 12px; color: var(--color-muted-foreground); }
 .hm-legend .hm-cell { width: 12px; height: 12px; }
@@ -411,7 +411,7 @@ table.board .num, table.board th.num { text-align: right; font-family: var(--fon
 
 .hm-controls { display: flex; align-items: center; gap: 8px; margin: 4px 0 8px; font-size: 12px; }
 .hm-sort { border: 1px solid var(--color-border); background: var(--card); border-radius: 999px; padding: 3px 10px; cursor: pointer; font-size: 12px; }
-.hm-sort.on { background: var(--foreground); color: var(--background); border-color: var(--foreground); }
+.hm-sort.on { background: var(--color-foreground); color: var(--background); border-color: var(--color-foreground); }
 
 /* ─────────────────────────  How it works  ───────────────────────── */
 .hiw { margin-top: 48px; padding-top: 32px; border-top: 1px solid var(--color-border); }
