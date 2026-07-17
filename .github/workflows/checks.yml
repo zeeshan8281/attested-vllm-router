@@ -59,13 +59,28 @@ jobs:
           BASE="${{ github.event.pull_request.base.sha }}"
           git diff "${BASE}"...HEAD > "$RUNNER_TEMP/pr.diff"
 
-      # Path-containment (incl. vendored-pi immutability, D20), manifest + size
-      # caps, tripwire. checks.mjs exits non-zero on any block (spec §5.1).
+      # Participant PRs are submission-only: path-containment (including
+      # vendored-pi immutability, D20), manifest + size caps, and tripwire all
+      # fail closed. An OWNER may change trusted competition infrastructure; for
+      # those maintenance PRs, keep the required `static` check meaningful by
+      # running the full local Node suite instead. Do not broaden this bypass to
+      # MEMBER/COLLABORATOR: their PRs remain submission-only.
       - name: Static checks + tripwire
+        if: github.event.pull_request.author_association != 'OWNER'
         run: |
           node competition/anti-abuse/checks.mjs \
             --diff "$RUNNER_TEMP/pr.diff" \
             --author "${{ github.event.pull_request.user.login }}"
+
+      - name: Trusted-maintainer static suite
+        if: github.event.pull_request.author_association == 'OWNER'
+        run: |
+          node --test \
+            competition/*.test.mjs \
+            competition/anti-abuse/*.test.mjs \
+            competition/scoring/*.test.mjs \
+            kit/*.test.mjs \
+            web/render.test.mjs
 
   # ── §5.2 LLM judge — reads the diff via API, NEVER checks out PR code ────────
   judge:
