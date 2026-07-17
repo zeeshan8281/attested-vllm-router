@@ -30,6 +30,13 @@ export default async function Home() {
         </p>
       )}
 
+      {best && (
+        <div className="statcards" style={{ marginBottom: 28 }}>
+          <div className="statcard"><span className="statcard__n">{usd(best.cost_usd)}</span><span className="statcard__l">cheapest qualifying · {best.participant}</span></div>
+          <div className="statcard"><span className="statcard__n">{best.pass}</span><span className="statcard__l">tasks passed</span></div>
+        </div>
+      )}
+
       {lb && (lb.ranked.length + lb.below_bar.length) > 0 && (
         <section className="fr-wrap">
           <div className="fr-head">
