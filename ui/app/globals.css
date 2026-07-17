@@ -453,12 +453,23 @@ table.board tbody tr.leader td:first-child { box-shadow: inset 3px 0 0 #d4a017; 
 
 /* ─────────────────────────  Docs page  ───────────────────────── */
 .docs-layout { display: grid; grid-template-columns: 200px minmax(0, 1fr); gap: 48px; align-items: start; }
-@media (max-width: 860px) { .docs-layout { grid-template-columns: 1fr; } .docs-toc { display: none; } }
-.docs-toc { position: sticky; top: 88px; }
-.docs-toc nav { display: flex; flex-direction: column; gap: 2px; margin-top: 12px; }
-.docs-toc a { font-size: 13px; color: var(--color-muted-foreground); padding: 4px 8px; border-radius: var(--radius-md); border-left: 2px solid transparent; }
-.docs-toc a:hover { color: var(--color-foreground); background: var(--color-secondary); text-decoration: none; }
+@media (max-width: 860px) { .docs-layout { grid-template-columns: 1fr; gap: 24px; } }
+.docs-nav { position: sticky; top: 88px; }
+.docs-nav nav { display: flex; flex-direction: column; gap: 1px; margin-top: 12px; }
+.docs-nav a { font-size: 13px; color: var(--color-muted-foreground); padding: 5px 10px; border-radius: var(--radius-md); border-left: 2px solid transparent; }
+.docs-nav a:hover { color: var(--color-foreground); background: var(--color-secondary); text-decoration: none; }
+.docs-nav a.active { color: var(--color-primary); font-weight: 600; border-left-color: var(--color-primary); background: var(--color-secondary); }
+@media (max-width: 860px) { .docs-nav { position: static; } }
 .docs-body { min-width: 0; }
+/* ASCII flow diagrams */
+.docs-diagram { background: var(--neutral-950); color: #e5e7eb; border-radius: var(--radius-lg); padding: 16px 18px; margin: 14px 0; overflow-x: auto; font-family: var(--font-mono); font-size: 12px; line-height: 1.35; white-space: pre; }
+/* prev / next pager */
+.docs-pager { display: flex; justify-content: space-between; gap: 16px; margin-top: 40px; padding-top: 24px; border-top: 1px solid var(--color-border); }
+.docs-pager__link { display: flex; flex-direction: column; gap: 2px; padding: 12px 16px; border: 1px solid var(--color-border); border-radius: var(--radius-lg); min-width: 180px; }
+.docs-pager__link--next { text-align: right; margin-left: auto; }
+.docs-pager__link:hover { background: var(--color-secondary); text-decoration: none; }
+.docs-pager__dir { font-size: 12px; color: var(--color-muted-foreground); }
+.docs-pager__label { font-weight: 600; color: var(--color-foreground); }
 .docs-hero { padding-bottom: 8px; }
 .docs-body section { scroll-margin-top: 80px; }
 .docs-table { width: 100%; border-collapse: collapse; margin: 8px 0 4px; font-size: 14px; }
