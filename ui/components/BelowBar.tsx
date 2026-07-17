@@ -16,6 +16,16 @@ export default function BelowBar({ rows, bar }: { rows: LeaderRow[]; bar: number
           {rows.length} {rows.length === 1 ? "entry" : "entries"} · ran but under {bar} passed
         </span>
       </div>
+      <table className="board">
+        <thead>
+          <tr>
+            <th>Participant</th>
+            <th className="num">Passed</th>
+            <th className="num">Billed cost</th>
+            <th className="num">To qualify</th>
+          </tr>
+        </thead>
+      </table>
     </div>
   );
 }
