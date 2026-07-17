@@ -2,6 +2,7 @@ import { fetchLeaderboard, usd } from "@/lib/arena";
 import Leaderboard from "@/components/Leaderboard";
 import BelowBar from "@/components/BelowBar";
 import Frontier from "@/components/Frontier";
+import HowItWorks from "@/components/HowItWorks";
 
 // Always fresh off the DB (or committed JSON) — gameplan #2/#3.
 export const dynamic = "force-dynamic";
@@ -55,6 +56,8 @@ export default async function Home() {
       <Leaderboard rows={lb?.ranked ?? []} />
 
       {lb && <BelowBar rows={lb.below_bar} bar={lb.eligibility_bar} />}
+
+      <HowItWorks />
     </div>
   );
 }
