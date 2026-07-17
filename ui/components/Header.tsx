@@ -31,6 +31,7 @@ export default function Header() {
 
         <nav className="site-nav">
           <Link href="/how-it-works" className={cls("/how-it-works")}>How it works</Link>
+          <Link href="/docs" className={cls("/docs")}>Docs</Link>
           <Link href="/analytics" className={cls("/analytics")}>Analytics</Link>
           <Link href="/participate" className={cls("/participate")}>Participate</Link>
           {signedIn && <Link href="/submissions" className={cls("/submissions")}>My submissions</Link>}
