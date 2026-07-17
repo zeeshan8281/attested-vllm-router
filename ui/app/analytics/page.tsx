@@ -13,6 +13,10 @@ export default async function AnalyticsPage() {
     (r): r is RunResult => Boolean(r),
   );
   const hm = buildHeatmap(runs);
+  const unsolved = hm.tasks.filter((t) => hm.taskPassRate[t] === 0).length;
+  const avgRate = hm.tasks.length
+    ? Math.round((hm.tasks.reduce((s, t) => s + hm.taskPassRate[t], 0) / hm.tasks.length) * 100)
+    : 0;
 
   return (
     <div className="wrap">
@@ -26,6 +30,14 @@ export default async function AnalyticsPage() {
           most columns is where the whole field is stuck. Click a cell → that run.
         </p>
       </div>
+
+      <div className="statcards">
+        <div className="statcard"><span className="statcard__n">{hm.submissions.length}</span><span className="statcard__l">submissions</span></div>
+        <div className="statcard"><span className="statcard__n">{hm.tasks.length}</span><span className="statcard__l">tasks</span></div>
+        <div className="statcard"><span className="statcard__n">{unsolved}</span><span className="statcard__l">unsolved by all</span></div>
+        <div className="statcard"><span className="statcard__n">{avgRate}%</span><span className="statcard__l">avg pass rate</span></div>
+      </div>
+
       <Heatmap hm={hm} />
     </div>
   );

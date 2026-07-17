@@ -389,3 +389,8 @@ table.board .num, table.board th.num { text-align: right; font-family: var(--fon
 .hm-unsolved { background: rgba(220,38,38,.055); }
 .hm-unsolved .hm-task a { color: var(--destructive); }
 .hm-allsolved { background: rgba(22,163,74,.05); }
+
+.statcards { display: flex; gap: 12px; flex-wrap: wrap; margin: 4px 0 20px; }
+.statcard { flex: 1; min-width: 120px; border: 1px solid var(--border); border-radius: var(--radius-lg); padding: 12px 14px; background: var(--card); }
+.statcard__n { display: block; font-family: var(--font-heading); font-size: 26px; font-weight: 700; }
+.statcard__l { display: block; color: var(--muted-foreground); font-size: 12px; margin-top: 2px; }
