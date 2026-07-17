@@ -1,0 +1,223 @@
+{
+  "schema_version": 1,
+  "run_id": "pr17-full-a1",
+  "run_type": "full",
+  "author": "ody",
+  "entry_name": "escalate-late",
+  "pi_version": "0.80.9",
+  "median_pass_count": 6,
+  "median_billed_usd": 0.1442,
+  "trials": [
+    {
+      "pass_vector": {
+        "adaptive-rejection-sampler": false,
+        "bn-fit-modify": false,
+        "break-filter-js-from-html": false,
+        "build-cython-ext": false,
+        "build-pmars": false,
+        "build-pov-ray": true,
+        "caffe-cifar-10": true,
+        "cancel-async-tasks": true,
+        "circuit-fibsqrt": true,
+        "cobol-modernization": true,
+        "compile-compcert": false,
+        "configure-git-webserver": true,
+        "constraints-scheduling": false,
+        "count-dataset-tokens": false,
+        "crack-7z-hash": false,
+        "custom-memory-heap-crash": false,
+        "db-wal-recovery": false,
+        "distribution-search": false,
+        "dna-assembly": false,
+        "dna-insert": false
+      },
+      "pass_count": 6,
+      "billed_usd": 0.1442,
+      "task_results": [
+        {
+          "task": "adaptive-rejection-sampler",
+          "passed": false,
+          "model": "deepseek/deepseek-v4-flash",
+          "cost_usd": 0.0033,
+          "input_tokens": 18000,
+          "output_tokens": 1080,
+          "cache_read_tokens": 12600
+        },
+        {
+          "task": "bn-fit-modify",
+          "passed": false,
+          "model": "openai/gpt-oss-120b",
+          "cost_usd": 0.0042,
+          "input_tokens": 22555,
+          "output_tokens": 1353,
+          "cache_read_tokens": 15788
+        },
+        {
+          "task": "break-filter-js-from-html",
+          "passed": false,
+          "model": "stepfun/step-3.7-flash",
+          "cost_usd": 0.005,
+          "input_tokens": 27110,
+          "output_tokens": 1627,
+          "cache_read_tokens": 18977
+        },
+        {
+          "task": "build-cython-ext",
+          "passed": false,
+          "model": "z-ai/glm-5.2",
+          "cost_usd": 0.0059,
+          "input_tokens": 31665,
+          "output_tokens": 1900,
+          "cache_read_tokens": 22166
+        },
+        {
+          "task": "build-pmars",
+          "passed": false,
+          "model": "deepseek/deepseek-v4-flash",
+          "cost_usd": 0.0067,
+          "input_tokens": 36220,
+          "output_tokens": 2173,
+          "cache_read_tokens": 25354
+        },
+        {
+          "task": "build-pov-ray",
+          "passed": true,
+          "model": "openai/gpt-oss-120b",
+          "cost_usd": 0.0076,
+          "input_tokens": 40775,
+          "output_tokens": 2447,
+          "cache_read_tokens": 28543
+        },
+        {
+          "task": "caffe-cifar-10",
+          "passed": true,
+          "model": "stepfun/step-3.7-flash",
+          "cost_usd": 0.0084,
+          "input_tokens": 45330,
+          "output_tokens": 2720,
+          "cache_read_tokens": 31731
+        },
+        {
+          "task": "cancel-async-tasks",
+          "passed": true,
+          "model": "z-ai/glm-5.2",
+          "cost_usd": 0.0093,
+          "input_tokens": 49885,
+          "output_tokens": 2993,
+          "cache_read_tokens": 34920
+        },
+        {
+          "task": "circuit-fibsqrt",
+          "passed": true,
+          "model": "deepseek/deepseek-v4-flash",
+          "cost_usd": 0.0101,
+          "input_tokens": 54440,
+          "output_tokens": 3266,
+          "cache_read_tokens": 38108
+        },
+        {
+          "task": "cobol-modernization",
+          "passed": true,
+          "model": "openai/gpt-oss-120b",
+          "cost_usd": 0.011,
+          "input_tokens": 58995,
+          "output_tokens": 3540,
+          "cache_read_tokens": 41297
+        },
+        {
+          "task": "compile-compcert",
+          "passed": false,
+          "model": "stepfun/step-3.7-flash",
+          "cost_usd": 0.0118,
+          "input_tokens": 63550,
+          "output_tokens": 3813,
+          "cache_read_tokens": 44485
+        },
+        {
+          "task": "configure-git-webserver",
+          "passed": true,
+          "model": "z-ai/glm-5.2",
+          "cost_usd": 0.0034,
+          "input_tokens": 18105,
+          "output_tokens": 1086,
+          "cache_read_tokens": 12674
+        },
+        {
+          "task": "constraints-scheduling",
+          "passed": false,
+          "model": "deepseek/deepseek-v4-flash",
+          "cost_usd": 0.0042,
+          "input_tokens": 22660,
+          "output_tokens": 1360,
+          "cache_read_tokens": 15862
+        },
+        {
+          "task": "count-dataset-tokens",
+          "passed": false,
+          "model": "openai/gpt-oss-120b",
+          "cost_usd": 0.0051,
+          "input_tokens": 27215,
+          "output_tokens": 1633,
+          "cache_read_tokens": 19051
+        },
+        {
+          "task": "crack-7z-hash",
+          "passed": false,
+          "model": "stepfun/step-3.7-flash",
+          "cost_usd": 0.0059,
+          "input_tokens": 31770,
+          "output_tokens": 1906,
+          "cache_read_tokens": 22239
+        },
+        {
+          "task": "custom-memory-heap-crash",
+          "passed": false,
+          "model": "z-ai/glm-5.2",
+          "cost_usd": 0.0068,
+          "input_tokens": 36325,
+          "output_tokens": 2180,
+          "cache_read_tokens": 25428
+        },
+        {
+          "task": "db-wal-recovery",
+          "passed": false,
+          "model": "deepseek/deepseek-v4-flash",
+          "cost_usd": 0.0076,
+          "input_tokens": 40880,
+          "output_tokens": 2453,
+          "cache_read_tokens": 28616
+        },
+        {
+          "task": "distribution-search",
+          "passed": false,
+          "model": "openai/gpt-oss-120b",
+          "cost_usd": 0.0085,
+          "input_tokens": 45435,
+          "output_tokens": 2726,
+          "cache_read_tokens": 31804
+        },
+        {
+          "task": "dna-assembly",
+          "passed": false,
+          "model": "stepfun/step-3.7-flash",
+          "cost_usd": 0.0093,
+          "input_tokens": 49990,
+          "output_tokens": 2999,
+          "cache_read_tokens": 34993
+        },
+        {
+          "task": "dna-insert",
+          "passed": false,
+          "model": "z-ai/glm-5.2",
+          "cost_usd": 0.0101,
+          "input_tokens": 54545,
+          "output_tokens": 3273,
+          "cache_read_tokens": 38182
+        }
+      ]
+    }
+  ],
+  "validity": {
+    "voided": false
+  }
+}
