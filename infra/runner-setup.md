@@ -39,12 +39,10 @@ The runner and two scoped Squid proxies come up together via `docker compose`
 
 The runner runs `arena-eval-runner` (see `infra/runner/Dockerfile`):
 `myoung34/github-runner` plus node 22 and a python 3.12 venv holding
-**harbor 0.1.18 with two build-time patches** applied fail-closed by
+**harbor 0.18.0 with a build-time compose-template patch** applied fail-closed by
 `infra/runner/patch-harbor.py`:
 
-1. **`upload_dir` docker-cp fix** — unpatched, an agent that pre-creates
-   `/tests` sends verifier files to `/tests/tests/…` and every task fails.
-2. **Compose-template swap** — harbor's task-container compose templates are
+1. **Compose-template swap** — harbor's task-container compose templates are
    replaced with `infra/runner/compose-templates/*`, which attach every task
    container to the external `arena-internal` network and inject the dedicated
    `HARBOR_TASK_*` proxy settings. They deliberately do not inherit the runner's
@@ -59,7 +57,7 @@ Build on the box from the repo root, then reference the tag in
 docker build -f infra/runner/Dockerfile -t arena-eval-runner:v1 .
 ```
 
-`patch-harbor.py` sha256-verifies the pristine harbor files before touching
+`patch-harbor.py` sha256-verifies the pristine Harbor compose templates before touching
 them, so a harbor version bump fails the image build instead of silently
 running unpatched.
 
@@ -136,40 +134,14 @@ sudo install -D -m 0755 infra/runner/runner-supervisor.sh /usr/local/sbin/harnes
 sudo systemctl restart harness-arena-runner
 ```
 
-## 4. Persistent Docker image cache + pre-pull of the 89 pinned images
+## 4. Persistent Docker image cache
 
-The 89 pinned Verified images are large; pulling them per run is wasteful. The
-host Docker daemon's image store on NVMe IS the persistent cache — once warm,
-Harbor's task-container starts are near-instant (§6.3). Warm it once at
-provisioning (and again whenever `competition.toml`'s `image_tag` bumps).
-
-- **Image source of truth:** each task's `docker_image` pin in its `task.toml`
-  at the git commit the **harbor registry** pins for `terminal-bench@2.0` —
-  that is exactly what Harbor pulls at run time. As of registry commit
-  `69671fba` these are `alexgshaw/<task>:20251031` for all 89 tasks.
-  (`competition.toml`'s `image_tag = "20260204"` / `xiangyangli` names a
-  different image set that harbor's default registry does NOT use; switching to
-  it requires a registry/task.toml override that isn't built — reconcile before
-  freeze, see the OPEN note below.)
-- **Task list source:** the 89 task names come from the harbor registry
-  manifest, NOT a list hardcoded here; the script cross-checks them against
-  `competition/anti-abuse/task-ids.txt` and fails on any diff.
-
-Pre-pull: run `infra/prepull-images.sh` (in this directory). It derives the 89
-`task.toml`-pinned image refs live from the registry and pulls each one.
-
-The loop is idempotent — re-running only pulls changed layers. Run it after
-first provisioning and after any dataset/registry bump. The cache survives
-across runs because it lives in the host daemon, not in ephemeral runner work
-dirs.
-
-> **OPEN (pre-freeze):** `competition.toml`'s `image_tag = "20260204"`
-> (`xiangyangli/<task>`, the Verified/2.1 set) vs the registry's
-> `alexgshaw/<task>:20251031` pins. Both exist on Docker Hub, but harbor 0.1.18
-> resolves images from the registry-pinned `task.toml`s, so today the
-> `alexgshaw` set is what actually runs. Either point the runner at a forked
-> registry/task set that pins `xiangyangli/<task>:20260204`, or fix
-> `competition.toml` to record reality.
+TerminalBench 2.1's official Hub dataset owns the 89 task definitions and their
+Docker-image pins. Harbor pulls each image into the host daemon on first use;
+the cache persists across ephemeral runner containers, so subsequent runs reuse
+those layers. Do not use the old `infra/prepull-images.sh` registry script: it
+targets TerminalBench 2.0 and is intentionally superseded by the official Hub
+dataset.
 
 **Node runtime in task images (SEC M7).** `agent/install-pi.sh.j2` installs a
 Node runtime at task-setup time by fetching nvm from `raw.githubusercontent.com`

@@ -50,7 +50,7 @@ leaderboard regenerated (static JSON) → web UI
 
 | # | Decision | Value |
 |---|----------|-------|
-| D1 | Benchmark | Terminal-Bench 2.x, 89 tasks, images pinned to TB 2.0 Verified / 2.1 (`xiangyangli/<task>:20260204`) |
+| D1 | Benchmark | Official TerminalBench 2.1 Hub dataset, 89 tasks, task images pinned by the dataset |
 | D2 | Baseline | vanilla pi + `moonshotai/kimi-k3`; probe run pending (outside CI, exempt from caps) |
 | D3 | Model allowlist | Kimi K3 plus the 8 originally surveyed verified models, including GLM 5.2; `:free` variants banned |
 | D4 | Smoke set | fixed 16 tasks (smoke-subset.md §3), median-of-3, gate on pass count only |
@@ -335,8 +335,8 @@ version = "<latest at implementation time — WP1 records it>"
 sha256 = "<checksum of vendor/pi tree>"
 
 [benchmark]
-dataset = "terminal-bench/terminal-bench-2"
-image_tag = "20260204"                  # xiangyangli/<task>:20260204
+dataset = "terminal-bench/terminal-bench-2-1"
+image_tag = "hub-managed"               # authoritative pins are in the Hub task definitions
 concurrency = 4
 
 [models]

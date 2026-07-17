@@ -1,4 +1,4 @@
-# PATCHED harbor 0.1.18 template (arena eval box — see infra/runner/patch-harbor.py).
+# PATCHED Harbor 0.18.0 template (arena eval box — see infra/runner/patch-harbor.py).
 # Deltas vs pristine: task container joins the external `arena-internal` network
 # (no route out; squid is the only reachable off-box peer) and receives the
 # task-specific proxy vars, deliberately separate from the runner's GitHub
@@ -9,16 +9,12 @@ services:
     image: ${PREBUILT_IMAGE_NAME}
     command: [ "sh", "-c", "sleep infinity" ]
     environment:
-      - TEST_DIR=${TEST_DIR}
       - HTTP_PROXY=${HARBOR_TASK_HTTP_PROXY-http://squid:3128}
       - HTTPS_PROXY=${HARBOR_TASK_HTTPS_PROXY-http://squid:3128}
       - http_proxy=${HARBOR_TASK_HTTP_PROXY-http://squid:3128}
       - https_proxy=${HARBOR_TASK_HTTPS_PROXY-http://squid:3128}
       - NO_PROXY=${HARBOR_TASK_NO_PROXY-localhost,127.0.0.1,squid,::1}
       - no_proxy=${HARBOR_TASK_NO_PROXY-localhost,127.0.0.1,squid,::1}
-    volumes:
-      - ${HOST_VERIFIER_LOGS_PATH}:${ENV_VERIFIER_LOGS_PATH}
-      - ${HOST_AGENT_LOGS_PATH}:${ENV_AGENT_LOGS_PATH}
     networks:
       - task
     deploy:

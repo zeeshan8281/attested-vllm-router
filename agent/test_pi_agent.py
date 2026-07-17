@@ -6,7 +6,7 @@ in-container upload path (setup) needs live Docker + a real vendored tarball and
 validated separately — see README.md.
 """
 
-import os
+import asyncio
 from pathlib import Path
 
 import pytest
@@ -34,23 +34,41 @@ def test_parse_model_name(tmp_path):
     assert a._parse_model_name("glm-5.2") == ("anthropic", "glm-5.2")  # default provider
 
 
+class _ExecResult:
+    return_code = 0
+    stdout = ""
+    stderr = ""
+
+
+class _Environment:
+    def __init__(self):
+        self.calls = []
+
+    async def exec(self, **kwargs):
+        self.calls.append(kwargs)
+        return _ExecResult()
+
+
 def test_run_command_shape(tmp_path, monkeypatch):
     monkeypatch.setenv("OPENROUTER_API_KEY", "sk-test")
     monkeypatch.delenv("PI_AGENT_ECHO", raising=False)
     a = _agent(tmp_path, model_name="openrouter/z-ai/glm-5.2")
-    cmds = a.create_run_agent_commands("fix the failing test; be terse")
-    run = cmds[-1]
-    assert "pi --print --mode json" in run.command
-    assert "--provider openrouter --model z-ai/glm-5.2" in run.command
-    assert "fix the failing test" in run.command  # instruction passed through (quoted)
-    assert run.env.get("OPENROUTER_API_KEY") == "sk-test"
+    env = _Environment()
+    asyncio.run(a.run("fix the failing test; be terse", env, None))
+    run = env.calls[-1]
+    assert "pi --print --mode json" in run["command"]
+    assert "--provider openrouter --model z-ai/glm-5.2" in run["command"]
+    assert "fix the failing test" in run["command"]  # instruction passed through (quoted)
+    assert run["env"].get("OPENROUTER_API_KEY") == "sk-test"
 
 
 def test_echo_mode_needs_no_model_or_key(tmp_path, monkeypatch):
     monkeypatch.delenv("OPENROUTER_API_KEY", raising=False)
     monkeypatch.setenv("PI_AGENT_ECHO", "1")
     a = _agent(tmp_path, model_name="openrouter/z-ai/glm-5.2")
-    run = a.create_run_agent_commands("anything")[-1].command
+    env = _Environment()
+    asyncio.run(a.run("anything", env, None))
+    run = env.calls[-1]["command"]
     assert "pi --print" not in run          # no real agent invocation
     assert "message_end" in run             # emits a stub transcript event
     assert "pi-output.jsonl" in run         # still writes the ledger file plumbing
@@ -66,10 +84,10 @@ def test_install_template_is_vendored_only():
 
 def test_install_template_verifies_sha256(tmp_path):
     """SEC C2b: the rendered install script must checksum the tarball (fail-closed)
-    before npm install — and the sha comes from PiAgent._template_variables."""
-    a = _agent(tmp_path)
-    tvars = a._template_variables
-    assert "vendor_sha256" in tvars                           # exposed to the template
+    before npm install — and install() renders the value only after the Python
+    checksum gate has accepted it."""
+    template = (HERE / "install-pi.sh.j2").read_text()
+    assert "{{ vendor_sha256 }}" in template
 
 
 def test_checksum_gate(tmp_path, monkeypatch):
