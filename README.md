@@ -12,7 +12,7 @@ Make an AI coding agent **as cheap as possible without making it dumber.**
   *except* modifying pi's source.
 - **Benchmark:** [Terminal-Bench 2.x](https://github.com/laude-institute/terminal-bench-2)
   (89 terminal-native tasks), run under [Harbor](https://www.harborframework.com).
-- **Baseline:** vanilla pi + `z-ai/glm-5.2`. Match/beat its pass count, then
+- **Baseline:** vanilla pi + `moonshotai/kimi-k3`. Match/beat its pass count, then
   **lowest inference spend wins.**
 - **Score = the ledger.** Actual billed dollars from OpenRouter's generation records —
   caching and every secondary effect included. No modeling, no self-reporting.

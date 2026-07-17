@@ -51,7 +51,7 @@ function BoardView({ onOpen }: { onOpen: (id: string) => void }) {
     <>
       <section className="baseline">
         {lb.baseline ? (
-          <>Baseline (vanilla&nbsp;pi&nbsp;+&nbsp;GLM&nbsp;5.2): <b>{lb.baseline.pass}</b> passed at{" "}
+          <>Baseline (vanilla&nbsp;pi&nbsp;+&nbsp;Kimi&nbsp;K3): <b>{lb.baseline.pass}</b> passed at{" "}
             <b>{usd(lb.baseline.cost_usd)}</b>. Eligibility bar: <b>{lb.eligibility_bar}</b> passed.</>
         ) : (
           <>Baseline probe not yet run — the eligibility bar is unfrozen.</>

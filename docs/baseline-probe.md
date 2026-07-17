@@ -1,7 +1,7 @@
 # Baseline probe & config freeze (WP11)
 
 The two `-1` sentinels in `competition.toml` — `smoke.gate` and `full.eligibility_bar` —
-are the only numbers the spec can't know until vanilla pi + GLM 5.2 actually runs the
+are the only numbers the spec can't know until vanilla pi + Kimi K3 actually runs the
 bench. `config.assertRunnable()` refuses official (non-baseline) runs while either is `-1`.
 This is the one-PR procedure that fills them.
 
