@@ -11,6 +11,17 @@ export default function HardestTasks({ hm, n = 5 }: { hm: Heatmap; n?: number })
   return (
     <div className="hardest">
       <h3 className="hardest__title">Hardest tasks</h3>
+      <ol className="hardest__list">
+        {hardest.map((task) => {
+          const rate = Math.round((hm.taskPassRate[task] ?? 0) * 100);
+          return (
+            <li key={task}>
+              <a href={`${TBENCH_TASK}/${task}`} target="_blank" rel="noreferrer noopener">{task}</a>
+              <span className="hardest__rate">{rate}% solved</span>
+            </li>
+          );
+        })}
+      </ol>
     </div>
   );
 }
