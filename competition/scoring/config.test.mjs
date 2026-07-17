@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { parseToml, loadConfig, pendingTbd, assertRunnable, assertAllowlistConsistent } from "./config.mjs";
+import { parseToml, loadConfig, pendingTbd, assertRunnable, assertAllowlistConsistent, activeBenchmark, assertActiveBenchmark, benchmarkSections } from "./config.mjs";
 import { ALLOWLIST } from "./integrity.mjs";
 
 test("real competition.toml round-trips", () => {
@@ -69,4 +69,51 @@ test("sentinel guard blocks official runs until frozen", () => {
   c.full.eligibility_bar = 40;
   assert.deepEqual(pendingTbd(c), []);
   assertRunnable(c, "full"); // frozen — no throw
+});
+
+test("benchmark selector: defaults to terminal_bench and validates the value", () => {
+  const c = loadConfig();
+  assert.equal(activeBenchmark(c), "terminal_bench");
+  assert.equal(c.benchmark.active, "terminal_bench");
+  // absent selector => default terminal_bench (pre-selector configs keep working)
+  assert.equal(activeBenchmark({ benchmark: {} }), "terminal_bench");
+  assert.equal(activeBenchmark({}), "terminal_bench");
+  assert.throws(() => assertActiveBenchmark({ benchmark: { active: "nope" } }), /not one of/);
+});
+
+test("harness_bench config round-trips (inactive by default)", () => {
+  const c = loadConfig();
+  assert.equal(c.harness_bench.runner, "harnessbench.cli");
+  assert.equal(c.harness_bench.score_mode, "oracle_only");
+  assert.equal(c.harness_bench.skip_process_grade, true);
+  assert.equal(c.harness_bench.concurrency, 4);
+  assert.equal(c.harness_bench.task_ids, "competition/anti-abuse/hb-task-ids.txt");
+  assert.equal(c.harness_bench.smoke.tasks.length, 11); // D6 <30-min subset
+  assert.equal(c.harness_bench.smoke.trials, 3);
+  assert.equal(c.harness_bench.smoke.cap_usd, 1.5);
+  assert.equal(c.harness_bench.full.cap_usd, 10);
+});
+
+test("pendingTbd gates on the ACTIVE benchmark's thresholds", () => {
+  const c = loadConfig();
+  // terminal_bench active: reports the top-level TB sentinels
+  assert.deepEqual(pendingTbd(c), ["smoke.gate", "full.eligibility_bar"]);
+  assert.equal(benchmarkSections(c).prefix, "");
+
+  // switch active to harness_bench: reports the prefixed HB sentinels, not TB's
+  c.benchmark.active = "harness_bench";
+  assert.deepEqual(pendingTbd(c), ["harness_bench.smoke.gate", "harness_bench.full.eligibility_bar"]);
+  assert.equal(benchmarkSections(c).prefix, "harness_bench.");
+  assert.throws(() => assertRunnable(c, "smoke"), /baseline probe/);
+
+  // a frozen TB gate must NOT unblock an unfrozen HB run
+  c.smoke.gate = 10;
+  c.full.eligibility_bar = 40;
+  assert.deepEqual(pendingTbd(c), ["harness_bench.smoke.gate", "harness_bench.full.eligibility_bar"]);
+
+  // freezing HB's own thresholds clears it
+  c.harness_bench.smoke.gate = 8;
+  c.harness_bench.full.eligibility_bar = 60;
+  assert.deepEqual(pendingTbd(c), []);
+  assertRunnable(c, "full"); // no throw
 });

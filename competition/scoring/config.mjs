@@ -99,15 +99,45 @@ export function assertAllowlistConsistent(config, slugs = ALLOWLIST) {
 export function loadConfig(path = join(REPO_ROOT, "competition.toml")) {
   const config = parseToml(readFileSync(path, "utf8"));
   assertAllowlistConsistent(config);
+  assertActiveBenchmark(config);
   return config;
 }
 
+const BENCHMARKS = ["terminal_bench", "harness_bench"];
+
+/** Which benchmark scores this season. Defaults to terminal_bench when [benchmark].active
+ *  is absent, so pre-selector configs keep working unchanged. */
+export function activeBenchmark(config) {
+  return config?.benchmark?.active ?? "terminal_bench";
+}
+
+/** Fail fast on an unknown/misspelled active benchmark rather than silently scoring TB. */
+export function assertActiveBenchmark(config) {
+  const active = activeBenchmark(config);
+  if (!BENCHMARKS.includes(active)) {
+    throw new Error(`[benchmark].active = "${active}" is not one of: ${BENCHMARKS.join(", ")}`);
+  }
+  return active;
+}
+
+/** The smoke + full sections for the active benchmark. terminal_bench uses the top-level
+ *  [smoke]/[full] tables (unchanged); harness_bench uses [harness_bench.smoke]/[.full]. */
+export function benchmarkSections(config) {
+  if (activeBenchmark(config) === "harness_bench") {
+    const hb = config?.harness_bench ?? {};
+    return { smoke: hb.smoke ?? {}, full: hb.full ?? {}, prefix: "harness_bench." };
+  }
+  return { smoke: config?.smoke ?? {}, full: config?.full ?? {}, prefix: "" };
+}
+
 /** The TBD(probe) sentinel is -1 (spec §8). Official (non-baseline) runs are refused
- *  while any remains. Returns the list of unfrozen fields ([] when ready). */
+ *  while any remains. Returns the list of unfrozen fields ([] when ready) for the ACTIVE
+ *  benchmark — a frozen TB gate must not unblock an unfrozen HB run or vice versa. */
 export function pendingTbd(config) {
+  const { smoke, full, prefix } = benchmarkSections(config);
   const pending = [];
-  if (config?.smoke?.gate === -1) pending.push("smoke.gate");
-  if (config?.full?.eligibility_bar === -1) pending.push("full.eligibility_bar");
+  if (smoke?.gate === -1) pending.push(`${prefix}smoke.gate`);
+  if (full?.eligibility_bar === -1) pending.push(`${prefix}full.eligibility_bar`);
   return pending;
 }
 

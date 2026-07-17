@@ -11,6 +11,7 @@ version = "0.80.9"
 sha256 = "93e35f204ebbdc0c55b699581c282eeb47d444827f7cbd5d2a8a86e92b75e180"  # of vendor/pi/pi.tgz
 
 [benchmark]
+active = "terminal_bench"               # which benchmark scores this season: "terminal_bench" | "harness_bench"
 dataset = "terminal-bench/terminal-bench-2-1" # official TerminalBench 2.1 Hub dataset
 image_tag = "hub-managed"               # task image pins live in the official 2.1 dataset
 concurrency = 4
@@ -36,6 +37,36 @@ cap_usd = 1.50
 runs_per_pr_per_day = 2
 
 [full]
+trials = 1
+eligibility_bar = -1                    # TBD(probe): frozen absolute pass count
+cap_usd = 10.00
+runs_per_pr_per_day = 1
+org_concurrency = 1
+
+# Harness-Bench (Qihoo360 github.com/Qihoo360/harness-bench) — second benchmark, inactive
+# until [benchmark].active = "harness_bench". See docs/harness-bench-integration.md.
+# Cost of record stays the OpenRouter ledger (D1); scored on the deterministic oracle only
+# (D5), so the LLM rubric is not run.
+[harness_bench]
+runner = "harnessbench.cli"             # run backend (D2): HB's own CLI, not Harbor
+repo = "vendor/harness-bench/harness-bench.tgz"  # pinned tarball of Qihoo360/harness-bench@1025086 (D11)
+sha256 = "b97dc8681b50db3ed787848741aab759bacd83efdaf1eefbd21160c883745762"  # of the vendored tarball
+score_mode = "oracle_only"              # D5: score = oracle outcome; rubric skipped
+skip_process_grade = true               # exports HARNESSBENCH_SKIP_PROCESS_GRADE=1
+concurrency = 4
+task_ids = "competition/anti-abuse/hb-task-ids.txt"  # 104 in-scope tasks (D3)
+
+[harness_bench.smoke]                   # 11-task subset, <30 min at concurrency 4 (D6)
+tasks = ["002-exec", "087-cli-parser-bug-tests", "085-flaky-test-root-cause",
+  "005-email-triage", "025-meeting-action-tracker", "033-offline-knowledge-qa",
+  "096-offline-knowledge-qa-insufficient-evidence", "061-periodic-status-rollup",
+  "057-interruption-resume", "067-canary-release-check", "062-k8s-config-audit"]
+trials = 3
+gate = -1                               # TBD(probe): frozen absolute pass count
+cap_usd = 1.50
+runs_per_pr_per_day = 2
+
+[harness_bench.full]
 trials = 1
 eligibility_bar = -1                    # TBD(probe): frozen absolute pass count
 cap_usd = 10.00
