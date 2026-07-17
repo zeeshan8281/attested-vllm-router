@@ -30,16 +30,19 @@ export default function Frontier({ lb }: { lb: Leaderboard }) {
   const xticks = 5, yticks = 4;
   return (
     <svg className="frontier" viewBox={`0 0 ${W} ${H}`} role="img" aria-label="cost vs pass frontier">
-      {/* y grid + $ */}
+      {/* horizontal gridlines + $ labels */}
       {Array.from({ length: yticks + 1 }, (_, i) => {
         const c = (yMax * i) / yticks, y = sy(c);
-        return <g key={"y" + i}><line x1={PL} y1={y} x2={W - PR} y2={y} stroke="var(--border)" /><text x={PL - 6} y={y + 3} textAnchor="end" className="fr-axis">${c.toFixed(1)}</text></g>;
+        return <g key={"y" + i}><line x1={PL} y1={y} x2={W - PR} y2={y} className="fr-grid" /><text x={PL - 8} y={y + 3} textAnchor="end" className="fr-axis">${c.toFixed(1)}</text></g>;
       })}
-      {/* x ticks */}
+      {/* vertical gridlines + task-count labels */}
       {Array.from({ length: xticks + 1 }, (_, i) => {
         const p = xMin + ((xMax - xMin) * i) / xticks, x = sx(p);
-        return <text key={"x" + i} x={x} y={H - PB + 18} textAnchor="middle" className="fr-axis">{Math.round(p)}</text>;
+        return <g key={"x" + i}><line x1={x} y1={PT} x2={x} y2={PT + CH} className="fr-grid" /><text x={x} y={H - PB + 18} textAnchor="middle" className="fr-axis">{Math.round(p)}</text></g>;
       })}
+      {/* solid axes */}
+      <line x1={PL} y1={PT} x2={PL} y2={PT + CH} className="fr-axisline" />
+      <line x1={PL} y1={PT + CH} x2={W - PR} y2={PT + CH} className="fr-axisline" />
       <text x={PL + CW / 2} y={H - 4} textAnchor="middle" className="fr-label">tasks passed →</text>
       <text transform={`rotate(-90 14 ${PT + CH / 2})`} x={14} y={PT + CH / 2} textAnchor="middle" className="fr-label">billed $ →</text>
 
