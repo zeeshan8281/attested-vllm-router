@@ -75,9 +75,39 @@ running unpatched.
 Bring-up:
 
 ```bash
+# The ubuntu/squid image drops privileges to its `proxy` user. The bind-mounted
+# log directory must therefore be owned by that image user before first start.
+PROXY_UID="$(docker run --rm --entrypoint sh ubuntu/squid:latest -c 'id -u proxy')"
+PROXY_GID="$(docker run --rm --entrypoint sh ubuntu/squid:latest -c 'id -g proxy')"
+sudo install -d -o "$PROXY_UID" -g "$PROXY_GID" -m 0750 /var/log/arena-squid
+
 export GH_REPO_URL="https://github.com/<org>/<repo>"
 export GH_RUNNER_TOKEN="<short-lived registration token>"   # Settings → Actions → Runners → New
 docker compose -f infra/docker-compose.yml up -d
+```
+
+### 3b. Keep the ephemeral runner available
+
+An Actions registration token is single-use and expires quickly. Docker must
+not restart an ephemeral runner with the original token. Instead, install the
+host supervisor in `infra/runner/runner-supervisor.sh`; it retrieves a
+dedicated GitHub credential from an SSM SecureString, exchanges it for a fresh
+registration token, and recreates the runner after every job. The long-lived
+credential never enters the runner container.
+
+The credential must be a dedicated fine-grained PAT or GitHub App installation
+token limited to this repository and permitted to create runner registration
+tokens. Do **not** use a personal general-purpose token.
+
+```bash
+sudo install -D -m 0755 infra/runner/runner-supervisor.sh /usr/local/sbin/harness-arena-runner-supervisor
+sudo install -D -m 0644 infra/runner/harness-arena-runner.service /etc/systemd/system/harness-arena-runner.service
+sudo install -D -m 0600 infra/runner/runner-supervisor.env.example /etc/harness-arena/runner-supervisor.env
+# Fill in /etc/harness-arena/runner-supervisor.env, then store the dedicated
+# credential in the named SecureString and grant only ssm:GetParameter on it
+# to the instance role.
+sudo systemctl daemon-reload
+sudo systemctl enable --now harness-arena-runner
 ```
 
 Confirm the runner shows up under Settings → Actions → Runners with the `eval`
@@ -203,17 +233,18 @@ The network lockdown above is a **backstop**. The primary control against a
 malicious submission exfiltrating the management key is architectural and lives
 outside this box:
 
-- **Runner should not execute untrusted PR code with secrets in scope.** The
-  smoke/full jobs currently check out `refs/pull/<n>/merge` (the full merged
-  tree, including the PR's copy of `competition/runner.mjs`) on a runner that
-  holds `OPENROUTER_MANAGEMENT_KEY`. The robust design is for `runner.mjs` to run
-  from a **trusted base checkout** and overlay ONLY `submissions/<author>/` from
-  the PR — never executing PR-authored harness/tooling. **Cross-file dependency
-  (runner agent):** implement the base-checkout + submission-overlay in
-  `competition/runner.mjs` and adjust `smoke.yml`/`full-run.yml` to check out the
-  base ref for tooling and fetch only the submission dir. Until that lands, the
-  squid egress cap is the mitigation that keeps a compromised runner from
-  reaching arbitrary hosts.
+- **Runner does not execute untrusted PR code with secrets in scope.** The
+  smoke/full jobs check out the trusted default branch for `runner.mjs`, actions,
+  and all harness tooling. They separately check out the exact PR SHA that passed
+  the gate, reject submission symlinks, and copy only
+  `submissions/<author>/` into that trusted checkout. The full-run dispatch also
+  carries that SHA and repeats the no-secret static/judge gate, so a manual
+  dispatch cannot bypass it. This keeps PR-authored harness/tooling out of every
+  process that can receive `OPENROUTER_MANAGEMENT_KEY`. `RESULTS_BOT_TOKEN` is
+  scoped only to the post-evaluation results-commit step, so Harbor and its task
+  containers never inherit it. `runner.mjs` also removes both credentials from
+  Harbor's child-process environment and injects only the capped per-run
+  inference key into the benchmark.
 - **Key scope + isolation (SEC M6).** `openrouter.ai` also serves the
   key-provisioning API (`/api/v1/keys`), and CONNECT-hostname allowlisting cannot
   separate inference from key-minting (the path is inside the TLS tunnel). So the

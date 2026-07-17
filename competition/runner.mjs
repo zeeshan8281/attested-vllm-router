@@ -188,7 +188,13 @@ function liveDeps({ mgmt, outRoot }) {
       const args = harborArgs({ dataset: loadConfig().benchmark.dataset, tasks, submission, model, outDir, concurrency: loadConfig().benchmark.concurrency });
       // PYTHONPATH must include agent/ or harbor cannot resolve --agent-import-path pi_agent:PiAgent.
       const pythonPath = [join(REPO_ROOT, "agent"), process.env.PYTHONPATH].filter(Boolean).join(":");
-      const env = { ...process.env, PYTHONPATH: pythonPath, OPENROUTER_API_KEY: key, PI_VENDOR_TARBALL: join(REPO_ROOT, "vendor/pi/pi.tgz"), PI_VENDOR_SHA256: loadConfig().pi.sha256, PI_SUBMISSION_DIR: submission || "" };
+      // Harbor starts participant-controlled task containers.  The management
+      // key is required by this Node process for provisioning/ledger reads, but
+      // must never be inherited by Harbor or its descendants.  Keep all other
+      // ordinary runtime configuration, then explicitly inject only the capped
+      // per-run inference key required by pi.
+      const { OPENROUTER_MANAGEMENT_KEY: _managementKey, RESULTS_BOT_TOKEN: _resultsBotToken, ...harborParentEnv } = process.env;
+      const env = { ...harborParentEnv, PYTHONPATH: pythonPath, OPENROUTER_API_KEY: key, PI_VENDOR_TARBALL: join(REPO_ROOT, "vendor/pi/pi.tgz"), PI_VENDOR_SHA256: loadConfig().pi.sha256, PI_SUBMISSION_DIR: submission || "" };
       const r = spawnSync("harbor", args, { env, encoding: "utf8", stdio: ["ignore", "inherit", "inherit"] });
       if (r.status !== 0) throw new Error(`harbor exited ${r.status}`);
       // harbor writes <outDir>/<run>/result.json — find the newest

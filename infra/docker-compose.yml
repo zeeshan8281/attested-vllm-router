@@ -65,7 +65,10 @@ services:
     #   docker build -f infra/runner/Dockerfile -t arena-eval-runner:v1 .
     image: arena-eval-runner:v1
     container_name: arena-gh-runner
-    restart: unless-stopped
+    # The host systemd supervisor owns restarts. Each restart mints a fresh
+    # registration token before recreating this ephemeral runner; a static
+    # Docker restart would otherwise reuse an expired single-use token.
+    restart: "no"
     environment:
       # --- GH runner registration (fill from the eval-runner GH environment) ---
       # Repo the runner attaches to, e.g. https://github.com/<org>/<repo>

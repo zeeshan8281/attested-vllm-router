@@ -1,0 +1,15 @@
+[Unit]
+Description=Harness Arena ephemeral GitHub Actions runner supervisor
+After=docker.service
+Requires=docker.service
+
+[Service]
+Type=simple
+EnvironmentFile=/etc/harness-arena/runner-supervisor.env
+ExecStart=/usr/local/sbin/harness-arena-runner-supervisor
+Restart=always
+RestartSec=10
+TimeoutStopSec=30
+
+[Install]
+WantedBy=multi-user.target

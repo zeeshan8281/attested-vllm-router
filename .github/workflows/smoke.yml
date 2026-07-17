@@ -162,12 +162,16 @@ jobs:
       passed: ${{ steps.smoke.outputs.passed }}
       pr: ${{ needs.gate.outputs.pr }}
       author: ${{ needs.gate.outputs.author }}
+      head_sha: ${{ needs.gate.outputs.head_sha }}
     steps:
-      - name: Checkout PR merge ref (gated behind static + judge — spec §3 / SEC C1)
+      # The evaluation harness always comes from trusted main, never the PR merge
+      # ref. A PR can contribute only its already-gated submission directory below.
+      - name: Checkout trusted evaluation harness
         uses: actions/checkout@v4
         with:
-          ref: refs/pull/${{ needs.gate.outputs.pr }}/merge
-          fetch-depth: 0
+          ref: ${{ github.event.repository.default_branch }}
+          fetch-depth: 1
+          persist-credentials: false
 
       # TOCTOU guard (SEC C1): the gate verified a specific head SHA, but the
       # merge ref can move if a new commit is pushed after the gate ran. If the
@@ -183,6 +187,30 @@ jobs:
             echo "PR head moved ($CURRENT != ${{ needs.gate.outputs.head_sha }}); newer pipeline owns it — aborting." >&2
             exit 1
           fi
+
+      # Checkout itself does not execute repository code. Keep this untrusted
+      # tree separate and copy only the submission into the trusted checkout.
+      - name: Checkout gated submission separately
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.gate.outputs.head_sha }}
+          path: .arena-pr-source
+          fetch-depth: 1
+          persist-credentials: false
+
+      - name: Copy submission into trusted harness
+        shell: bash
+        run: |
+          set -euo pipefail
+          SOURCE=".arena-pr-source/submissions/${{ needs.gate.outputs.author }}"
+          DEST="submissions/${{ needs.gate.outputs.author }}"
+          test -d "$SOURCE"
+          if find "$SOURCE" -type l -print -quit | grep -q .; then
+            echo "Submission contains a symbolic link; refusing to overlay it." >&2
+            exit 1
+          fi
+          mkdir -p "$DEST"
+          cp -R "$SOURCE"/. "$DEST"/
 
       - uses: actions/setup-node@v4
         with:
@@ -225,4 +253,5 @@ jobs:
         run: |
           gh workflow run full-run.yml \
             -f pr="${{ needs.smoke.outputs.pr }}" \
-            -f author="${{ needs.smoke.outputs.author }}"
+            -f author="${{ needs.smoke.outputs.author }}" \
+            -f head_sha="${{ needs.smoke.outputs.head_sha }}"
