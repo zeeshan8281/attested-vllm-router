@@ -47,7 +47,7 @@ export default function Frontier({ lb }: { lb: Leaderboard }) {
       <text transform={`rotate(-90 14 ${PT + CH / 2})`} x={14} y={PT + CH / 2} textAnchor="middle" className="fr-label">billed $ →</text>
 
       {/* eligibility bar */}
-      <line x1={sx(lb.eligibility_bar)} y1={PT} x2={sx(lb.eligibility_bar)} y2={PT + CH} stroke="var(--muted-foreground)" strokeDasharray="4 4" />
+      <line x1={sx(lb.eligibility_bar)} y1={PT} x2={sx(lb.eligibility_bar)} y2={PT + CH} stroke="var(--color-muted-foreground)" strokeDasharray="4 4" />
       <text x={sx(lb.eligibility_bar) + 4} y={PT + 12} className="fr-axis">bar {lb.eligibility_bar}</text>
 
       {/* frontier line + rings on the efficient points */}
@@ -63,7 +63,7 @@ export default function Frontier({ lb }: { lb: Leaderboard }) {
       {/* baseline marker */}
       {lb.baseline && (
         <g>
-          <path d={`M ${sx(lb.baseline.pass)} ${sy(lb.baseline.cost_usd) - 7} l 7 7 l -7 7 l -7 -7 z`} fill="var(--primary)" />
+          <path d={`M ${sx(lb.baseline.pass)} ${sy(lb.baseline.cost_usd) - 7} l 7 7 l -7 7 l -7 -7 z`} fill="var(--color-foreground)" />
           <text x={sx(lb.baseline.pass)} y={sy(lb.baseline.cost_usd) - 11} textAnchor="middle" className="fr-axis">baseline</text>
         </g>
       )}
