@@ -81,10 +81,15 @@ jobs:
             --diff "$RUNNER_TEMP/pr.diff" \
             --author "${{ github.event.pull_request.user.login }}"
 
+      # Non-submission (maintenance) PRs are allowed from trusted associations:
+      # the repo OWNER plus org MEMBERs and repo COLLABORATORs (all have write
+      # access). This job runs on the `pull_request` event with NO secrets, so
+      # relaxing it does not expose the LLM key; the judge's secret access is
+      # gated separately by the submission_only classification below.
       - name: Trusted-maintainer static suite
         if: >-
           steps.paths.outputs.has_submission != 'true' &&
-          github.event.pull_request.author_association == 'OWNER'
+          contains(fromJSON('["OWNER", "MEMBER", "COLLABORATOR"]'), github.event.pull_request.author_association)
         run: |
           node --test \
             competition/*.test.mjs \
@@ -93,13 +98,14 @@ jobs:
             kit/*.test.mjs \
             web/render.test.mjs
 
-      # Preserve the existing policy that non-owner PRs are submissions only.
+      # Untrusted authors (CONTRIBUTOR / FIRST_TIME_CONTRIBUTOR / NONE) may only
+      # open submission PRs; a non-submission PR from them is rejected.
       - name: Reject non-submission contributor PR
         if: >-
           steps.paths.outputs.has_submission != 'true' &&
-          github.event.pull_request.author_association != 'OWNER'
+          !contains(fromJSON('["OWNER", "MEMBER", "COLLABORATOR"]'), github.event.pull_request.author_association)
         run: |
-          echo "Contributor PRs must change only submissions/<github-login>/." >&2
+          echo "Only maintainers may open non-submission PRs; contributor PRs must change only submissions/<github-login>/." >&2
           exit 1
 
   # Classify paths from API metadata before granting access to the judge's
