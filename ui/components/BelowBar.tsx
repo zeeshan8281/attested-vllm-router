@@ -12,6 +12,9 @@ export default function BelowBar({ rows, bar }: { rows: LeaderRow[]; bar: number
     <div className="board-card" style={{ marginTop: 24 }}>
       <div className="board-card__head">
         <span className="board-card__title">Below the bar</span>
+        <span className="board-card__count">
+          {rows.length} {rows.length === 1 ? "entry" : "entries"} · ran but under {bar} passed
+        </span>
       </div>
     </div>
   );
