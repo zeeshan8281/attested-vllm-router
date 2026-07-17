@@ -144,7 +144,9 @@ class PiAgent(BaseInstalledAgent):
                 + f" > {json_out}"
             )
         else:
-            pi = f"pi --print --mode json --session {session} {model_args} {escaped} 2>&1"
+            # Some TerminalBench instructions begin with a hyphen. Terminate Pi's
+            # options explicitly so those prompts cannot be parsed as CLI flags.
+            pi = f"pi --print --mode json --session {session} {model_args} -- {escaped} 2>&1"
             if os.environ.get("PI_AGENT_RAW_EVENTS") == "1":
                 # Opt-in local diagnostic only. The raw stream contains cumulative
                 # message snapshots and can grow quadratically for long responses.
