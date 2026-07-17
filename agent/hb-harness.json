@@ -1,0 +1,11 @@
+{
+  "models": {
+    "pi": {
+      "adapter": "generic_cli",
+      "command": "/opt/harness-arena/agent/hb_pi.sh",
+      "session_prefix": "harnessbench-pi",
+      "timeout_sec": 900,
+      "args": ["{prompt_file}"]
+    }
+  }
+}
