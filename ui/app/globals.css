@@ -426,3 +426,7 @@ table.board .num, table.board th.num { text-align: right; font-family: var(--fon
 .board-card--muted { background: var(--color-muted); box-shadow: none; }
 .board-card--muted .board-card__title { color: var(--color-muted-foreground); font-weight: 500; }
 .board-card--muted td { color: var(--color-muted-foreground); }
+
+/* Rank-1 row gets a faint gold wash to match the podium badge */
+table.board tbody tr.leader { background: color-mix(in srgb, #d4a017 8%, transparent); }
+table.board tbody tr.leader:hover { background: color-mix(in srgb, #d4a017 14%, transparent); }
