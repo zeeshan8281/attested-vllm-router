@@ -410,3 +410,13 @@ table.board .num, table.board th.num { text-align: right; font-family: var(--fon
 .hm-controls { display: flex; align-items: center; gap: 8px; margin: 4px 0 8px; font-size: 12px; }
 .hm-sort { border: 1px solid var(--border); background: var(--card); border-radius: 999px; padding: 3px 10px; cursor: pointer; font-size: 12px; }
 .hm-sort.on { background: var(--foreground); color: var(--background); border-color: var(--foreground); }
+
+/* ─────────────────────────  How it works  ───────────────────────── */
+.hiw { margin-top: 48px; padding-top: 32px; border-top: 1px solid var(--color-border); }
+.hiw__title { font-family: var(--font-heading); font-size: 20px; margin-bottom: 20px; }
+.hiw__steps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px; }
+@media (max-width: 720px) { .hiw__steps { grid-template-columns: 1fr; } }
+.hiw__step { background: var(--color-card); border: 1px solid var(--color-border); border-radius: var(--radius-2xl); padding: 20px; box-shadow: var(--shadow-xs); }
+.hiw__step h3 { font-family: var(--font-sans); font-size: 15px; font-weight: 600; margin: 12px 0 6px; }
+.hiw__step p { color: var(--color-muted-foreground); font-size: 14px; margin: 0; line-height: 1.5; }
+.hiw__n { display: inline-flex; align-items: center; justify-content: center; width: 26px; height: 26px; border-radius: var(--radius-full); background: var(--color-primary); color: #fff; font-family: var(--font-mono); font-weight: 700; font-size: 13px; }
