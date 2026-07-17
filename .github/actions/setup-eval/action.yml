@@ -34,11 +34,28 @@ runs:
       with:
         python-version: "3.12"
 
-    - name: Install + patch harbor 0.1.18 (hosted only)
+    - name: Verify shared Harbor workspace (self-hosted only)
+      if: runner.environment == 'self-hosted'
+      shell: bash
+      run: |
+        set -euo pipefail
+        : "${RUNNER_WORKDIR:?RUNNER_WORKDIR must be set on the eval runner}"
+        case "${GITHUB_WORKSPACE:?}" in
+          "$RUNNER_WORKDIR"/*) ;;
+          *) echo "GITHUB_WORKSPACE=$GITHUB_WORKSPACE is not under RUNNER_WORKDIR=$RUNNER_WORKDIR" >&2; exit 1 ;;
+        esac
+        shared="$({ docker inspect arena-gh-runner --format '{{range .Mounts}}{{println .Source .Destination}}{{end}}'; } \
+          | awk -v path="$RUNNER_WORKDIR" '$1 == path && $2 == path { print "yes" }')"
+        if [[ "$shared" != "yes" ]]; then
+          echo "eval runner must bind-mount $RUNNER_WORKDIR at the identical host/container path" >&2
+          exit 1
+        fi
+
+    - name: Install + patch harbor 0.18.0 (hosted only)
       if: runner.environment == 'github-hosted'
       shell: bash
       run: |
-        pip install --quiet "harbor==0.1.18"
+        pip install --quiet "harbor==0.18.0"
         # Same fail-closed patcher the box image runs at build time: sha256-gates
         # the pristine files, applies the upload_dir fix + compose-template swap.
         python infra/runner/patch-harbor.py

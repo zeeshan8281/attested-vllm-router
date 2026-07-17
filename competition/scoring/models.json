@@ -1,5 +1,5 @@
 {
-  "note": "Model allowlist — eight originally surveyed open-weights models plus the Kimi K3 benchmark model. :free variants BANNED (enforced in integrity.mjs). SLUGS VERIFIED against the live openrouter.ai/api/v1/models catalog on 2026-07-17. Integrity checks match the generation record's `model` field against `slug`.",
+  "note": "Model allowlist — the eight originally surveyed open-weights models. :free variants BANNED (enforced in integrity.mjs). SLUGS VERIFIED against the live openrouter.ai/api/v1/models catalog on 2026-07-17. Integrity checks match the generation record's `model` field against `slug`.",
   "allowlist": [
     { "id": "mimo-v2.5",         "slug": "xiaomi/mimo-v2.5",            "verified": true },
     { "id": "mimo-v2.5-pro",     "slug": "xiaomi/mimo-v2.5-pro",        "verified": true },
@@ -8,8 +8,15 @@
     { "id": "minimax-m3",        "slug": "minimax/minimax-m3",          "verified": true },
     { "id": "glm-5.2",           "slug": "z-ai/glm-5.2",                "verified": true },
     { "id": "step-3.7-flash",    "slug": "stepfun/step-3.7-flash",      "verified": true },
-    { "id": "gpt-oss-120b",      "slug": "openai/gpt-oss-120b",         "verified": true },
-    { "id": "kimi-k3",           "slug": "moonshotai/kimi-k3",          "verified": true }
+    { "id": "gpt-oss-120b",      "slug": "openai/gpt-oss-120b",         "verified": true }
   ],
-  "baseline": { "id": "kimi-k3", "slug": "moonshotai/kimi-k3" }
+  "baseline": { "id": "glm-5.2", "slug": "z-ai/glm-5.2" },
+  "deferred": [
+    {
+      "id": "kimi-k3",
+      "slug": "moonshotai/kimi-k3",
+      "verified": true,
+      "reason": "Provider engine overloaded on both OpenRouter and direct Moonshot diagnostics; retain metadata for later reintegration."
+    }
+  ]
 }

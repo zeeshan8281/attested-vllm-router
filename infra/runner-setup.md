@@ -61,6 +61,13 @@ docker build -f infra/runner/Dockerfile -t arena-eval-runner:v1 .
 them, so a harbor version bump fails the image build instead of silently
 running unpatched.
 
+The runner's `RUNNER_WORKDIR` and the host bind-mount source are both set from
+`HARNESS_ARENA_WORK_DIR` (default `/actions-runner/_work`). They must be the
+same absolute path. Harbor controls the host Docker daemon, so any differing
+container path causes task and verifier outputs to be written into a host-only
+tree that Harbor cannot read. The `setup-eval` action checks this invariant
+before a self-hosted evaluation starts.
+
 - **Label:** `eval` (only). `smoke.yml` and `full-run.yml` target
   `runs-on: [self-hosted, eval]`; **no other workflow may land here.** The
   static/judge `checks.yml` and `leaderboard.yml` run on GitHub-hosted runners

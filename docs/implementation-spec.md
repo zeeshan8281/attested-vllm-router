@@ -20,7 +20,7 @@ This spec supersedes those docs wherever they conflict (a handful of policies we
 
 ## 1. System overview
 
-Participants modify a **vanilla pi CLI harness** connected to OpenRouter — plugins, skills, agent profiles, configuration; anything except pi's source — to minimize inference spend on **Terminal-Bench 2.x** while passing at least as many tasks as the vanilla-pi + Kimi K3 baseline. Score = **actual billed dollars from OpenRouter's generation ledger**.
+Participants modify a **vanilla pi CLI harness** connected to OpenRouter — plugins, skills, agent profiles, configuration; anything except pi's source — to minimize inference spend on **Terminal-Bench 2.x** while passing at least as many tasks as the vanilla-pi + GLM 5.2 baseline. Score = **actual billed dollars from OpenRouter's generation ledger**.
 
 Flow:
 
@@ -51,8 +51,8 @@ leaderboard regenerated (static JSON) → web UI
 | # | Decision | Value |
 |---|----------|-------|
 | D1 | Benchmark | Official TerminalBench 2.1 Hub dataset, 84-task modality-neutral subset, task images pinned by the dataset |
-| D2 | Baseline | vanilla pi + `moonshotai/kimi-k3`; probe run pending (outside CI, exempt from caps) |
-| D3 | Model allowlist | Kimi K3 plus the 8 originally surveyed verified models, including GLM 5.2; `:free` variants banned |
+| D2 | Baseline | vanilla pi + `z-ai/glm-5.2`; probe run pending (outside CI, exempt from caps). Kimi K3 deferred after provider-overload failures on both OpenRouter and direct Moonshot. |
+| D3 | Model allowlist | The 8 originally surveyed verified models, including GLM 5.2; `:free` variants banned. Kimi K3 is not selectable while deferred. |
 | D4 | Smoke set | fixed 16 tasks (smoke-subset.md §3), median-of-3, gate on pass count only |
 | D5 | Spend caps | $1.50 smoke / $10 full / $30 author-month, per-run provisioned keys |
 | D6 | Full-run trigger | automatic on smoke pass (needs-more-thought flag stands; fallback = maintainer label) |
@@ -342,10 +342,9 @@ concurrency = 4
 [models]
 allowlist = ["xiaomi/mimo-v2.5", "deepseek/deepseek-v4-flash",
   "minimax/minimax-m3", "z-ai/glm-5.2", "deepseek/deepseek-v4-pro",
-  "stepfun/step-3.7-flash", "xiaomi/mimo-v2.5-pro", "openai/gpt-oss-120b",
-  "moonshotai/kimi-k3"]
+  "stepfun/step-3.7-flash", "xiaomi/mimo-v2.5-pro", "openai/gpt-oss-120b"]
 ban_free_variants = true
-baseline_model = "moonshotai/kimi-k3"
+baseline_model = "z-ai/glm-5.2"
 
 [smoke]
 tasks = ["fix-git", "git-leak-recovery", "pypi-server", "kv-store-grpc",

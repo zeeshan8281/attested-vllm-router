@@ -1,7 +1,7 @@
 # Baseline probe & config freeze (WP11)
 
 The two `-1` sentinels in `competition.toml` — `smoke.gate` and `full.eligibility_bar` —
-are the only numbers the spec can't know until vanilla pi + Kimi K3 actually runs the
+are the only numbers the spec can't know until vanilla pi + GLM 5.2 actually runs the
 bench. `config.assertRunnable()` refuses official (non-baseline) runs while either is `-1`.
 This is the one-PR procedure that fills them.
 
@@ -22,7 +22,7 @@ On the **Actions → baseline-probe → Run workflow** screen, select the defaul
 select a hard spend cap, check the confirmation box, and run it. The workflow is
 manual-only, targets exactly the `self-hosted` + `eval` runner labels, and uses the protected `eval-runner`
 environment for `OPENROUTER_MANAGEMENT_KEY`. It checks out only trusted default-branch
-code and runs vanilla pi with `models.baseline_model` (currently Kimi K3).
+code and runs vanilla pi with `models.baseline_model` (currently GLM 5.2).
 
 When it finishes, download the `baseline-probe-<run id>` artifact. It contains:
 
@@ -37,7 +37,7 @@ numbers in the separately reviewed PR described below.
 The selected cap is enforced server-side by the OpenRouter key. Baselines are exempt
 from the contributor monthly budget, but are never unlimited: the workflow offers
 `$25`, `$50` (default), or `$100`. Select the smallest amount you expect will let the
-84-task Kimi K3 run finish; a cap exhaustion is preserved as evidence but cannot safely
+84-task GLM 5.2 run finish; a cap exhaustion is preserved as evidence but cannot safely
 freeze the thresholds.
 
 ### Local fallback

@@ -11,7 +11,7 @@ const usd = (n) => `$${Number(n).toFixed(4)}`;
 export function renderLeaderboard(lb) {
   if (!lb || !Array.isArray(lb.ranked)) return `<p class="empty">No leaderboard yet.</p>`;
   const base = lb.baseline
-    ? `<p class="baseline">Baseline (vanilla pi + Kimi K3): <b>${esc(lb.baseline.pass)}</b> passed at <b>${usd(lb.baseline.cost_usd)}</b>. Eligibility bar: ${esc(lb.eligibility_bar)} passed.</p>`
+    ? `<p class="baseline">Baseline (vanilla pi + GLM 5.2): <b>${esc(lb.baseline.pass)}</b> passed at <b>${usd(lb.baseline.cost_usd)}</b>. Eligibility bar: ${esc(lb.eligibility_bar)} passed.</p>`
     : `<p class="baseline">Baseline probe not yet run — eligibility bar unfrozen.</p>`;
   const row = (e) =>
     `<tr><td>${esc(e.rank ?? "—")}</td><td>${esc(e.participant)}</td><td>${esc(e.entry_name ?? "")}</td><td>${esc(e.pass)}</td><td class="cost">${usd(e.cost_usd)}</td></tr>`;

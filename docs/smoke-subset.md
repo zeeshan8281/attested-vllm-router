@@ -5,7 +5,7 @@ Companion to [benchmark-cost-survey.md](./benchmark-cost-survey.md). Defines the
 Decisions locked 2026-07-16:
 
 - **Size: 16 tasks**, same set for local iteration and CI, fully public. (Faster/cheaper local iteration is a possible future improvement — punted for now.)
-- **Gate threshold: frozen to an absolute number after the baseline probe run** (vanilla pi + Kimi K3). Announced as "baseline − 1" until then.
+- **Gate threshold: frozen to an absolute number after the baseline probe run** (vanilla pi + GLM 5.2). Announced as "baseline − 1" until then.
 - **Benchmark source:** the official TerminalBench 2.1 Hub dataset. Its task
   definitions contain the authoritative, revised Docker-image pins.
 
@@ -77,12 +77,12 @@ The participant kit wraps this in a single command.
 - Each trial scored independently: tasks passed + total billed dollars from OpenRouter generation records (cache telemetry included).
 - Report the **median pass count** and **median cost** across the 3 trials. Not pass@3 (inflates), not mean (outlier-sensitive).
 - **Smoke gate = pass count only.** Cost is recorded and displayed but not gated at smoke stage — cost judgment belongs to the full run, where it is measured properly.
-- Kimi K3's smoke cost is deliberately left uncalibrated until the baseline probe; the
+- GLM 5.2's smoke cost is deliberately left uncalibrated until the baseline probe; the
   probe result will determine whether the current CI caps are suitable.
 
 ## 6. Gate threshold
 
-Cannot be set before the baseline probe (vanilla pi + Kimi K3 on the full 84). Shape:
+Cannot be set before the baseline probe (vanilla pi + GLM 5.2 on the full 84). Shape:
 
 - Baseline probe yields a smoke pass count `B`.
 - Gate announced as `≥ B − 1` (one task of noise margin), then **frozen to that absolute number** in the rules so participants aren't chasing a moving target.

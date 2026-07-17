@@ -1,6 +1,6 @@
 # Paid, single-task production canary for the trusted baseline path. This is the
 # final preflight before an 84-task calibration run: it exercises key lifecycle,
-# real Kimi inference, pi, Harbor, the verifier, ledger reads, and result parsing
+# real GLM 5.2 inference, pi, Harbor, the verifier, ledger reads, and result parsing
 # with a server-side $1 ceiling.
 name: baseline-canary
 
@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
     inputs:
       confirm:
-        description: "I understand this runs one paid Kimi K3 task with a $1 cap"
+        description: "I understand this runs one paid GLM 5.2 task with a $1 cap"
         required: true
         type: boolean
         default: false

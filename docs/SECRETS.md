@@ -10,11 +10,17 @@ Create the environment and add its secrets at: **repo → Settings → Environme
 | Secret | Purpose | Who needs it |
 |--------|---------|--------------|
 | `OPENROUTER_MANAGEMENT_KEY` | mint capped per-run keys + pull the ledger (§6.1) | smoke.yml, full-run.yml |
+| `MOONSHOT_API_KEY` | reserved for maintainer diagnostics and future Kimi reintegration; not injected into scored runs while Kimi is deferred | none currently |
 | `ANTHROPIC_API_KEY` | the judge, Claude Sonnet 4.6 (§5.2, D13) | checks.yml |
 | `RESULTS_BOT_TOKEN` | fine-grained PAT, contents:write, to commit `results/` (§3) | full-run.yml, leaderboard.yml |
 
 > The account behind `OPENROUTER_MANAGEMENT_KEY` needs a **credit balance** — the probe
 > and real runs spend actual dollars through the keys it mints.
+
+`MOONSHOT_API_KEY` remains dormant because direct Moonshot calls are outside the
+OpenRouter capped-key ledger used for scoring. Re-enabling Kimi requires an
+explicit accounting/integrity design as well as a healthy provider; merely
+adding it back to the allowlist is insufficient.
 
 **`RESULTS_BOT_TOKEN` may lag the others.** full-run.yml degrades gracefully while
 it is unset: the commit-to-main step skips, the run JSON is preserved as a

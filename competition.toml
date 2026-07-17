@@ -18,10 +18,11 @@ concurrency = 4
 [models]
 allowlist = ["xiaomi/mimo-v2.5", "deepseek/deepseek-v4-flash",
   "minimax/minimax-m3", "z-ai/glm-5.2", "deepseek/deepseek-v4-pro",
-  "stepfun/step-3.7-flash", "xiaomi/mimo-v2.5-pro", "openai/gpt-oss-120b",
-  "moonshotai/kimi-k3"]
+  "stepfun/step-3.7-flash", "xiaomi/mimo-v2.5-pro", "openai/gpt-oss-120b"]
 ban_free_variants = true
-baseline_model = "moonshotai/kimi-k3"
+# Kimi K3 remains supported by the pinned pi build but is deferred while its
+# provider is returning engine_overloaded_error; it is not selectable/scorable.
+baseline_model = "z-ai/glm-5.2"
 
 [smoke]
 tasks = ["fix-git", "git-leak-recovery", "pypi-server", "kv-store-grpc",

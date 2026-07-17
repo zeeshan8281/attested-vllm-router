@@ -2,6 +2,7 @@
 // Run: node --test competition/scoring/config.test.mjs
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { parseToml, loadConfig, pendingTbd, assertRunnable, assertAllowlistConsistent } from "./config.mjs";
 import { ALLOWLIST } from "./integrity.mjs";
 
@@ -11,10 +12,10 @@ test("real competition.toml round-trips", () => {
   assert.equal(c.pi.version, "0.80.9");
   assert.equal(c.pi.sha256.length, 64);
   assert.equal(c.benchmark.concurrency, 4);
-  assert.equal(c.models.allowlist.length, 9);
+  assert.equal(c.models.allowlist.length, 8);
   assert.ok(c.models.allowlist.includes("z-ai/glm-5.2"));
-  assert.ok(c.models.allowlist.includes("moonshotai/kimi-k3"));
-  assert.equal(c.models.baseline_model, "moonshotai/kimi-k3");
+  assert.ok(!c.models.allowlist.includes("moonshotai/kimi-k3"));
+  assert.equal(c.models.baseline_model, "z-ai/glm-5.2");
   assert.equal(c.models.ban_free_variants, true);
   assert.equal(c.smoke.tasks.length, 16);
   assert.equal(c.smoke.cap_usd, 1.5);
@@ -27,6 +28,13 @@ test("M11: real config's TOML allowlist matches models.json exactly (loadConfig 
   const c = loadConfig(); // throws if divergent
   assert.deepEqual([...c.models.allowlist].sort(), [...ALLOWLIST].sort());
   assert.equal(assertAllowlistConsistent(c), true);
+});
+
+test("Kimi K3 is deferred, not selectable, with reintegration metadata retained", () => {
+  const models = JSON.parse(readFileSync(new URL("./models.json", import.meta.url), "utf8"));
+  assert.equal(models.baseline.slug, "z-ai/glm-5.2");
+  assert.ok(!models.allowlist.some(({ slug }) => slug === "moonshotai/kimi-k3"));
+  assert.ok(models.deferred.some(({ slug }) => slug === "moonshotai/kimi-k3"));
 });
 
 test("M11: assertAllowlistConsistent throws on divergence", () => {

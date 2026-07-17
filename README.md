@@ -12,7 +12,7 @@ Make an AI coding agent **as cheap as possible without making it dumber.**
   *except* modifying pi's source.
 - **Benchmark:** [Terminal-Bench 2.1](https://github.com/harbor-framework/terminal-bench-2-1)
   (84-task modality-neutral subset), run under [Harbor](https://www.harborframework.com).
-- **Baseline:** vanilla pi + `moonshotai/kimi-k3`. Match/beat its pass count, then
+- **Baseline:** vanilla pi + `z-ai/glm-5.2`. Match/beat its pass count, then
   **lowest inference spend wins.**
 - **Score = the ledger.** Actual billed dollars from OpenRouter's generation records —
   caching and every secondary effect included. No modeling, no self-reporting.
@@ -42,7 +42,7 @@ leaderboard (static JSON) → web UI
 ## Build status
 
 All 12 work packages are implemented to the limit of what's possible without
-keys/hardware. The current Node suite contains **101 passing tests**; the Python
+keys/hardware. The current Node suite contains **105 passing tests**; the Python
 adapter has a separate pytest suite. Summary:
 
 | Area | State |
