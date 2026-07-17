@@ -306,7 +306,7 @@ table.board .num, table.board th.num { text-align: right; font-family: var(--fon
 /* ── per-task breakdown (TaskBar) ── */
 .taskbar { margin: 16px 0 8px; }
 .taskbar__summary { font-size: 14px; margin-bottom: 8px; }
-.stackbar { display: flex; height: 10px; border-radius: 999px; overflow: hidden; background: var(--secondary); }
+.stackbar { display: flex; height: 10px; border-radius: 999px; overflow: hidden; background: var(--color-secondary); }
 .stackbar__seg.pass { background: var(--ok); }
 .stackbar__seg.fail { background: var(--destructive); }
 .taskgrid { display: flex; flex-wrap: wrap; gap: 5px; margin: 16px 0; }
@@ -314,7 +314,7 @@ table.board .num, table.board th.num { text-align: right; font-family: var(--fon
 .taskcell.pass { background: #e7f6ec; color: var(--ok); }
 .taskcell.fail { background: #fbe7e7; color: var(--destructive); }
 .taskcell.sel { border-color: var(--foreground); }
-.taskdetail { background: var(--secondary); border: 1px solid var(--color-border); border-radius: var(--radius-lg); padding: 14px 16px; }
+.taskdetail { background: var(--color-secondary); border: 1px solid var(--color-border); border-radius: var(--radius-lg); padding: 14px 16px; }
 .taskdetail__head { display: flex; align-items: center; gap: 10px; font-family: var(--font-mono); }
 .taskdetail__body { font-size: 13px; margin: 8px 0; }
 .taskdetail__links { font-size: 13px; }
@@ -325,13 +325,13 @@ table.board .num, table.board th.num { text-align: right; font-family: var(--fon
 .legend .dot { width: 10px; height: 10px; border-radius: 3px; display: inline-block; }
 .dot.pass, .stackbar__seg.pass { background: #16a34a; }
 .dot.fail, .stackbar__seg.fail { background: #dc2626; }
-.stackbar { display: flex; height: 14px; border-radius: 999px; overflow: hidden; background: var(--secondary); }
+.stackbar { display: flex; height: 14px; border-radius: 999px; overflow: hidden; background: var(--color-secondary); }
 .taskgrid { display: flex; flex-wrap: wrap; gap: 6px; margin: 16px 0; }
 .taskcell { font-family: var(--font-mono); font-size: 11px; padding: 4px 8px; border-radius: var(--radius-md); border: 1px solid transparent; cursor: pointer; font-weight: 600; }
 .taskcell.pass { background: #dcfce7; color: #15803d; }
 .taskcell.fail { background: #fee2e2; color: #b91c1c; }
 .taskcell.sel { outline: 2px solid var(--foreground); }
-.taskdetail { background: var(--secondary); border: 1px solid var(--color-border); border-radius: var(--radius-lg); padding: 14px 16px; }
+.taskdetail { background: var(--color-secondary); border: 1px solid var(--color-border); border-radius: var(--radius-lg); padding: 14px 16px; }
 .taskdetail__head { display: flex; align-items: center; gap: 10px; font-family: var(--font-mono); font-size: 14px; }
 .taskdetail__body { display: flex; flex-wrap: wrap; gap: 18px; font-size: 13px; margin: 10px 0; }
 .taskdetail__body .kv code { font-size: 12px; }
@@ -344,7 +344,7 @@ table.board .num, table.board th.num { text-align: right; font-family: var(--fon
 .harness { border: 1px solid var(--color-border); border-radius: var(--radius-lg); overflow: hidden; }
 .harness__file + .harness__file { border-top: 1px solid var(--color-border); }
 .harness__name { width: 100%; text-align: left; background: none; border: 0; padding: 10px 14px; cursor: pointer; display: flex; align-items: center; gap: 8px; font-family: var(--font-mono); font-size: 13px; }
-.harness__name:hover { background: var(--secondary); }
+.harness__name:hover { background: var(--color-secondary); }
 .harness__chev { color: var(--muted-foreground); }
 .harness__lang { margin-left: auto; font-size: 11px; color: var(--muted-foreground); text-transform: uppercase; }
 .harness__code { margin: 0; padding: 14px; background: #0d1117; color: #e6edf3; font-family: var(--font-mono); font-size: 12px; line-height: 1.55; overflow-x: auto; white-space: pre; }
@@ -379,14 +379,14 @@ table.board .num, table.board th.num { text-align: right; font-family: var(--fon
 .hm-task a { color: var(--foreground); text-decoration: none; }
 .hm-task a:hover { color: var(--primary); }
 .hm-rate { width: 92px; }
-.hm-ratebar { display: inline-block; width: 46px; height: 7px; background: var(--secondary); border-radius: 999px; overflow: hidden; vertical-align: middle; }
+.hm-ratebar { display: inline-block; width: 46px; height: 7px; background: var(--color-secondary); border-radius: 999px; overflow: hidden; vertical-align: middle; }
 .hm-ratebar span { display: block; height: 100%; background: var(--muted-foreground); }
 .hm-ratenum { margin-left: 6px; color: var(--muted-foreground); font-variant-numeric: tabular-nums; }
 .hm-c { text-align: center; }
 .hm-cell { display: inline-block; width: 16px; height: 16px; border-radius: 3px; }
 .hm-cell.pass { background: #16a34a; }
 .hm-cell.fail { background: #fca5a5; }
-.hm-cell.none { background: var(--secondary); }
+.hm-cell.none { background: var(--color-secondary); }
 .hm-c a:hover .hm-cell { outline: 2px solid var(--foreground); }
 
 .hm-legend { display: inline-flex; align-items: center; gap: 6px; margin-left: 12px; font-size: 12px; color: var(--muted-foreground); }
@@ -406,7 +406,7 @@ table.board .num, table.board th.num { text-align: right; font-family: var(--fon
 .statcard__n { display: block; font-family: var(--font-heading); font-size: 26px; font-weight: 700; }
 .statcard__l { display: block; color: var(--muted-foreground); font-size: 12px; margin-top: 2px; }
 
-.heatmap tbody tr:hover { background: var(--secondary); }
+.heatmap tbody tr:hover { background: var(--color-secondary); }
 .heatmap tbody tr.hm-unsolved:hover { background: rgba(220,38,38,.1); }
 
 .hm-controls { display: flex; align-items: center; gap: 8px; margin: 4px 0 8px; font-size: 12px; }
