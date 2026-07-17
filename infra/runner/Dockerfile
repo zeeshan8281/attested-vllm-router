@@ -3,11 +3,9 @@
 # tool downloads at run time:
 #   - node 22          : competition/runner.mjs + kit (setup-node would otherwise
 #                        fetch through squid every job)
-#   - python 3.12 venv : harbor==0.1.18 (pinned — 0.18 rewrote the agent API;
-#                        see agent/pyproject.toml) with two build-time patches
-#                        applied by patch-harbor.py (fail-closed):
-#                          1. upload_dir docker-cp fix (verifier /tests/tests bug)
-#                          2. compose templates -> arena-internal net + squid proxy
+#   - python 3.12 venv : harbor==0.18.0, which supplies TerminalBench 2.1's
+#                        official Hub dataset and verifier runtime. Its compose templates
+#                        are patched at build time to preserve task egress isolation.
 #
 # Build from the REPO ROOT (paths below are repo-relative):
 #   docker build -f infra/runner/Dockerfile -t arena-eval-runner:<tag> .
@@ -19,15 +17,15 @@ RUN curl -fsSL https://deb.nodesource.com/setup_22.x | bash - \
     && apt-get install -y --no-install-recommends nodejs \
     && rm -rf /var/lib/apt/lists/*
 
-# Python 3.12 venv with pinned harbor. noble's python3 IS 3.12; use it directly.
+# Python 3.12 venv with the TerminalBench 2.1-compatible Harbor runtime.
 RUN apt-get update \
     && apt-get install -y --no-install-recommends python3 python3-venv \
     && rm -rf /var/lib/apt/lists/* \
     && python3 -m venv /opt/harbor-venv \
-    && /opt/harbor-venv/bin/pip install --no-cache-dir "harbor==0.1.18"
+    && /opt/harbor-venv/bin/pip install --no-cache-dir "harbor==0.18.0"
 
-# Apply the two harbor patches (fails the build if harbor's files aren't the
-# pristine 0.1.18 ones — version drift must be handled deliberately).
+# Apply the task-network patch (fails the build if Harbor's compose templates
+# aren't the pristine 0.18.0 files — version drift must be handled deliberately).
 COPY infra/runner/patch-harbor.py /opt/arena/patch-harbor.py
 COPY infra/runner/compose-templates/ /opt/arena/compose-templates/
 RUN /opt/harbor-venv/bin/python /opt/arena/patch-harbor.py

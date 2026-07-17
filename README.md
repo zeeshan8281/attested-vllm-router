@@ -10,7 +10,7 @@ Make an AI coding agent **as cheap as possible without making it dumber.**
 - **Same harness for everyone:** a vanilla [`pi`](https://github.com/earendil-works/pi)
   CLI on OpenRouter. You may add plugins, skills, agent profiles, config — anything
   *except* modifying pi's source.
-- **Benchmark:** [Terminal-Bench 2.x](https://github.com/laude-institute/terminal-bench-2)
+- **Benchmark:** [Terminal-Bench 2.1](https://github.com/harbor-framework/terminal-bench-2-1)
   (89 terminal-native tasks), run under [Harbor](https://www.harborframework.com).
 - **Baseline:** vanilla pi + `moonshotai/kimi-k3`. Match/beat its pass count, then
   **lowest inference spend wins.**
@@ -68,6 +68,5 @@ Full recipe in [`competition/LOCAL_SETUP.md`](./competition/LOCAL_SETUP.md). The
 end-to-end check:
 
 ```bash
-source ~/workspaces/pi-terminal-bench/.venv/bin/activate    # harbor 0.1.18 pinned
-harbor run -d terminal-bench@2.0 -t fix-git -a oracle -n 1  # reward 1.0, no key needed
+harbor run -d terminal-bench/terminal-bench-2-1 -t terminal-bench/fix-git -a oracle -n 1
 ```

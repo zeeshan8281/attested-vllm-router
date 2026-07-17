@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# prepull-images.sh — warm the host Docker image cache with the 89 pinned TB-2
-# task images (runner-setup.md §4).
+# prepull-images.sh — retired with the move to the official TerminalBench 2.1
+# Harbor Hub dataset.
 #
-# GROUND TRUTH: the image each task uses is the `docker_image` in its task.toml
+# LEGACY ONLY: the image each task uses is the `docker_image` in its task.toml
 # at the git commit the harbor registry pins for `terminal-bench@2.0`. Harbor
 # pulls exactly those refs at run time, so we pre-pull exactly those refs —
 # derived live, never hardcoded. (As of registry commit 69671fba these are
@@ -14,6 +14,10 @@
 # Cross-checked against competition/anti-abuse/task-ids.txt when run from the
 # repo (count + task-name diff must both be clean).
 set -euo pipefail
+
+echo "TerminalBench 2.1 image pins are managed by the official Harbor Hub dataset."
+echo "Harbor warms the host Docker cache on first use; this TerminalBench 2.0 registry script is retired."
+exit 0
 
 REGISTRY_URL="${REGISTRY_URL:-https://raw.githubusercontent.com/laude-institute/harbor/main/registry.json}"
 DATASET_NAME="${DATASET_NAME:-terminal-bench}"

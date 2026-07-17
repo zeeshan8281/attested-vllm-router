@@ -11,8 +11,8 @@ version = "0.80.9"
 sha256 = "93e35f204ebbdc0c55b699581c282eeb47d444827f7cbd5d2a8a86e92b75e180"  # of vendor/pi/pi.tgz
 
 [benchmark]
-dataset = "terminal-bench/terminal-bench-2"
-image_tag = "20260204"                  # xiangyangli/<task>:20260204 (Verified/2.1)
+dataset = "terminal-bench/terminal-bench-2-1" # official TerminalBench 2.1 Hub dataset
+image_tag = "hub-managed"               # task image pins live in the official 2.1 dataset
 concurrency = 4
 
 [models]

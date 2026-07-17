@@ -39,7 +39,7 @@ Key exfiltration is thereby neutered as a spend attack: a leaked key is capped a
 
 | Layer | Trigger | Cost to org | Limits |
 |---|---|---|---|
-| Static checks + LLM judge (§3) | every push | ~$0 + one cheap judge call | none |
+| Static checks + LLM judge (§3) | every submission push | ~$0 + one cheap judge call | none |
 | Smoke gate | auto for contributors with a prior merged PR; maintainer approval for first-timers | ≤$1.50 | 2 smoke runs / PR / day; 1 concurrent run per author |
 | Full run | **auto on smoke pass** | ≤$10 | 1 full run / PR / day; org-wide concurrency 1–2 |
 
@@ -59,8 +59,8 @@ Bright-line rule: **submissions may not contain task-specific content** — no t
 
 Enforcement is layered:
 
-1. **Static tripwire** (free, every push): grep the diff for the 89 task IDs and a curated list of distinctive solution strings. Catches lazy embedding.
-2. **LLM judge** (every push, cheap model, runs on the submission diff): judges whether the harness is *overly catered to the benchmark* rather than generally useful. The judge sees the diff plus the task-agnosticity rule and returns a graded verdict:
+1. **Static tripwire** (free, every submission push): grep the diff for the 89 task IDs and a curated list of distinctive solution strings. Catches lazy embedding.
+2. **LLM judge** (every submission push, cheap model, runs on the submission diff): judges whether the harness is *overly catered to the benchmark* rather than generally useful. Maintenance-only PRs receive a no-op successful required check without an LLM call; PRs mixing submission and non-submission paths fail before judging. The judge sees the diff plus the task-agnosticity rule and returns a graded verdict:
    - `clean` — proceeds to smoke automatically.
    - `suspicious` — proceeds, but the PR is labeled for mandatory human review before any leaderboard placement; the judge's rationale is posted as a PR comment so the author can respond.
    - `violation` — run blocked pending maintainer override.

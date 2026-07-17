@@ -6,7 +6,8 @@ Decisions locked 2026-07-16:
 
 - **Size: 16 tasks**, same set for local iteration and CI, fully public. (Faster/cheaper local iteration is a possible future improvement — punted for now.)
 - **Gate threshold: frozen to an absolute number after the baseline probe run** (vanilla pi + Kimi K3). Announced as "baseline − 1" until then.
-- **Image set pinned to Terminal-Bench 2.0 Verified / 2.1** (`xiangyangli/<task>:20260204` rebuilds). The Verified fixes (procps/python3 installed everywhere, nproc cap, instruction corrections) remove environment-caused failures that would otherwise add noise to both smoke and full runs.
+- **Benchmark source:** the official TerminalBench 2.1 Hub dataset. Its task
+  definitions contain the authoritative, revised Docker-image pins.
 
 ## 1. Purpose
 
@@ -19,7 +20,7 @@ It is a **gate, not the score**. The full run decides the leaderboard. Gaming th
 
 ## 2. Composition rules
 
-Derived from the full task registry (`laude-institute/terminal-bench-2`, 89 tasks, all `task.toml` metadata parsed 2026-07-16):
+Derived from the official TerminalBench 2.1 dataset (89 tasks):
 
 - **Exclude the 5 multimodal-flagged tasks** (`code-from-image`, `chess-best-move`, `financial-document-processor`, `path-tracing`, `extract-moves-from-video`) — most of the 9 allowlisted models are text-only.
 - **Exclude runtime outliers** (`build-pov-ray` 12000s, `sam-cell-seg` 7200s, and the 3600s tier) — any one would dominate smoke wall-clock and cost.
@@ -53,15 +54,15 @@ Note: `pypi-server` was among the 14 tasks affected by the missing-`procps` cras
 
 ## 4. Running it
 
-Harbor has no lite-dataset or category-filter mechanism; subset selection is by repeatable `-i` name globs:
+Harbor has no lite-dataset or category-filter mechanism; subset selection is by repeatable `-t` task names:
 
 ```sh
-harbor run -d terminal-bench/terminal-bench-2 \
-  -i fix-git -i git-leak-recovery -i pypi-server -i kv-store-grpc \
-  -i write-compressor -i nginx-request-logging -i configure-git-webserver \
-  -i modernize-scientific-stack -i sanitize-git-repo -i password-recovery \
-  -i query-optimize -i custom-memory-heap-crash -i db-wal-recovery \
-  -i model-extraction-relu-logits -i regex-log -i pytorch-model-cli \
+harbor run -d terminal-bench/terminal-bench-2-1 \
+  -t fix-git -t git-leak-recovery -t pypi-server -t kv-store-grpc \
+  -t write-compressor -t nginx-request-logging -t configure-git-webserver \
+  -t modernize-scientific-stack -t sanitize-git-repo -t password-recovery \
+  -t query-optimize -t custom-memory-heap-crash -t db-wal-recovery \
+  -t model-extraction-relu-logits -t regex-log -t pytorch-model-cli \
   -m "<model>" -a "<agent>" --n-concurrent 4
 ```
 
