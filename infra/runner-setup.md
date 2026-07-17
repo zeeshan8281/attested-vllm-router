@@ -2,16 +2,16 @@
 
 Provisioning + operation of the single dedicated eval box for AutoRouter Arena
 v2. Everything here is scripted where practical; this doc is the authoritative
-sequence. One box runs both the smoke gate and the full 84-task benchmark.
+sequence. One box runs both the smoke gate and the ranked 32-task benchmark.
 
 ## 1. Box
 
 - **Class:** Hetzner AX52 or equivalent bare metal.
 - **Specs:** 16 cores / 64 GB RAM / NVMe.
-- **Sizing rationale (§6.3):** TB tasks are ~1 CPU / 2 GB each; Harbor runs
-  concurrency 4, plus the runner + squid. That fits inside 16c/64G with
-  headroom. A future Harness-Bench tier (offline Docker tasks, no GPU) runs on
-  the same box with no infra change.
+- **Sizing rationale (§6.3):** ranked tasks request at most 1 CPU / 4 GiB each;
+  Harbor runs concurrency 16 on the 16c/64-GiB host. Observed probes were
+  inference-bound with substantial real CPU/RAM headroom. A future Harness-Bench
+  tier (offline Docker tasks, no GPU) runs on the same box with no infra change.
 - **Single point of failure is accepted for v1.** A second box is a scaling
   decision, not a design change — do not build HA plumbing now.
 - **OS:** current Ubuntu LTS.

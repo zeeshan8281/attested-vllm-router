@@ -99,7 +99,27 @@ export function assertAllowlistConsistent(config, slugs = ALLOWLIST) {
 export function loadConfig(path = join(REPO_ROOT, "competition.toml")) {
   const config = parseToml(readFileSync(path, "utf8"));
   assertAllowlistConsistent(config);
+  assertRankedProtocol(config);
   return config;
+}
+
+/** Validate the bounded ranked protocol independently of Harbor. */
+export function assertRankedProtocol(config) {
+  const tasks = config?.full?.tasks ?? [];
+  if (tasks.length !== 32 || new Set(tasks).size !== 32) {
+    throw new Error(`full.tasks must contain exactly 32 unique task IDs (got ${tasks.length}/${new Set(tasks).size})`);
+  }
+  const smoke = config?.smoke?.tasks ?? [];
+  const ranked = new Set(tasks);
+  const missingSmoke = smoke.filter((task) => !ranked.has(task));
+  if (missingSmoke.length) throw new Error(`full.tasks must include every smoke task: ${missingSmoke.join(", ")}`);
+  if (config?.full?.concurrency !== 16) throw new Error("full.concurrency must be 16");
+  if (config?.full?.agent_timeout_multiplier !== 0.4) throw new Error("full.agent_timeout_multiplier must be 0.4");
+  const wall = Number(config?.full?.wall_timeout_seconds);
+  if (!Number.isFinite(wall) || wall <= 0 || wall >= 1800) {
+    throw new Error("full.wall_timeout_seconds must be positive and below the 30-minute workflow limit");
+  }
+  return true;
 }
 
 /** The TBD(probe) sentinel is -1 (spec §8). Official (non-baseline) runs are refused

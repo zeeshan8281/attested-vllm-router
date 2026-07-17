@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { parseToml, loadConfig, pendingTbd, assertRunnable, assertAllowlistConsistent } from "./config.mjs";
+import { parseToml, loadConfig, pendingTbd, assertRunnable, assertAllowlistConsistent, assertRankedProtocol } from "./config.mjs";
 import { ALLOWLIST } from "./integrity.mjs";
 
 test("real competition.toml round-trips", () => {
@@ -12,6 +12,11 @@ test("real competition.toml round-trips", () => {
   assert.equal(c.pi.version, "0.80.9");
   assert.equal(c.pi.sha256.length, 64);
   assert.equal(c.benchmark.concurrency, 4);
+  assert.equal(c.full.tasks.length, 32);
+  assert.equal(new Set(c.full.tasks).size, 32);
+  assert.equal(c.full.concurrency, 16);
+  assert.equal(c.full.agent_timeout_multiplier, 0.4);
+  assert.equal(c.full.wall_timeout_seconds, 1620);
   assert.equal(c.models.allowlist.length, 8);
   assert.ok(c.models.allowlist.includes("z-ai/glm-5.2"));
   assert.ok(!c.models.allowlist.includes("moonshotai/kimi-k3"));
@@ -22,6 +27,15 @@ test("real competition.toml round-trips", () => {
   assert.equal(c.full.cap_usd, 10);
   assert.equal(c.submission.max_bytes, 1048576);
   assert.equal(c.judge.model, "claude-sonnet-4-6");
+});
+
+test("ranked protocol is fixed, contains smoke, and stays below 30 minutes", () => {
+  const c = loadConfig();
+  assert.equal(assertRankedProtocol(c), true);
+  assert.deepEqual(c.smoke.tasks.filter((task) => !c.full.tasks.includes(task)), []);
+  const duplicate = structuredClone(c);
+  duplicate.full.tasks[31] = duplicate.full.tasks[0];
+  assert.throws(() => assertRankedProtocol(duplicate), /32 unique/);
 });
 
 test("M11: real config's TOML allowlist matches models.json exactly (loadConfig asserts it)", () => {

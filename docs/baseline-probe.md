@@ -12,7 +12,7 @@ is **monthly-budget-exempt** (D2), but still mints an explicitly capped OpenRout
 
 ## 1. Run the probe
 
-Before the full probe, run the manual `baseline-canary` workflow. It exercises
+Before the ranked probe, run the manual `baseline-canary` workflow. It exercises
 the production baseline path on `fix-git` with a server-side $1 cap. Proceed
 only when its result is non-void and its Harbor trial has no errors.
 
@@ -27,17 +27,17 @@ code and runs vanilla pi with `models.baseline_model` (currently GLM 5.2).
 When it finishes, download the `baseline-probe-<run id>` artifact. It contains:
 
 - `results/runs/pr0-baseline-a<N>.json` — the workflow-produced run evidence;
-- `baseline-calibration.json` — the full and smoke pass counts plus the two proposed
+- `baseline-calibration.json` — the ranked and smoke pass counts plus the two proposed
   frozen values.
 
-The workflow derives the smoke count from the full probe's pass vector, so it does not
+The workflow derives the smoke count from the ranked probe's pass vector, so it does not
 need a second paid smoke run. It deliberately does **not** push to `main`; freeze the
 numbers in the separately reviewed PR described below.
 
 The selected cap is enforced server-side by the OpenRouter key. Baselines are exempt
 from the contributor monthly budget, but are never unlimited: the workflow offers
 `$25`, `$50` (default), or `$100`. Select the smallest amount you expect will let the
-84-task GLM 5.2 run finish; a cap exhaustion is preserved as evidence but cannot safely
+32-task GLM 5.2 run finish; a cap exhaustion is preserved as evidence but cannot safely
 freeze the thresholds.
 
 ### Local fallback
@@ -47,7 +47,7 @@ OPENROUTER_MANAGEMENT_KEY=sk-or-... \
   node competition/runner.mjs --type baseline --author _baseline
 # → results/runs/pr0-baseline-a1.json  { median_pass_count, median_billed_usd, ... }
 ```
-This runs the full 84-task bench once (D14 single trial) with the baseline model
+This runs the ranked 32-task bench once (D14 single trial) with the baseline model
 (`models.baseline_model`), pulls billed cost from the key ledger, and writes a
 `run_type: "baseline"` result. The leaderboard pins this row (§7.2).
 
@@ -65,7 +65,7 @@ can't hit the cap mid-bench.
 
 `B_smoke` = the baseline's pass count **on the 16 smoke tasks** (parse the probe's
 per-task `pass_vector`, or run one `--type smoke` baseline). Keep it separate from the
-84-task `B`.
+32-task ranked `B`.
 
 ## 3. Commit
 One PR touching `competition.toml` only. Once merged, `pendingTbd(config)` returns `[]`

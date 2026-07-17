@@ -15,7 +15,7 @@ Make an AI coding agent as cheap as possible without making it dumber.
 1. A PR may modify only `submissions/<github-login>/`.
 2. Static containment, manifest, size, tripwire, and LLM-judge checks run.
 3. A clean PR receives a capped median-of-three 16-task smoke run.
-4. Passing smoke dispatches the capped full benchmark.
+4. Passing smoke dispatches the capped 32-task ranked benchmark.
 5. Integrity checks and ledger records produce `results/runs/<run-id>.json`.
 6. `results/leaderboard.json` is regenerated for the static UI.
 
