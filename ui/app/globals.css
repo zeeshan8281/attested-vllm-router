@@ -377,3 +377,6 @@ table.board .num, table.board th.num { text-align: right; font-family: var(--fon
 .hm-cell.fail { background: #fca5a5; }
 .hm-cell.none { background: var(--secondary); }
 .hm-c a:hover .hm-cell { outline: 2px solid var(--foreground); }
+
+.hm-legend { display: inline-flex; align-items: center; gap: 6px; margin-left: 12px; font-size: 12px; color: var(--muted-foreground); }
+.hm-legend .hm-cell { width: 12px; height: 12px; }
