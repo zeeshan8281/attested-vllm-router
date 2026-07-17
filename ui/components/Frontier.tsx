@@ -47,11 +47,15 @@ export default function Frontier({ lb }: { lb: Leaderboard }) {
       <line x1={sx(lb.eligibility_bar)} y1={PT} x2={sx(lb.eligibility_bar)} y2={PT + CH} stroke="var(--muted-foreground)" strokeDasharray="4 4" />
       <text x={sx(lb.eligibility_bar) + 4} y={PT + 12} className="fr-axis">bar {lb.eligibility_bar}</text>
 
-      {/* frontier line */}
+      {/* frontier line + rings on the efficient points */}
       {frontier.length > 1 && (
         <polyline fill="none" stroke="#16a34a" strokeWidth="2" strokeDasharray="6 4"
           points={frontier.map((e) => `${sx(e.pass)},${sy(e.cost_usd)}`).join(" ")} />
       )}
+      {frontier.map((e) => (
+        <circle key={"fr" + (e.run_id ?? e.participant)} cx={sx(e.pass)} cy={sy(e.cost_usd)} r="10"
+          fill="none" stroke="#16a34a" strokeWidth="1.5" opacity="0.55" />
+      ))}
 
       {/* baseline marker */}
       {lb.baseline && (
