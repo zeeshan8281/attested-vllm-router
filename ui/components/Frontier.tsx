@@ -74,6 +74,13 @@ export default function Frontier({ lb }: { lb: Leaderboard }) {
           </circle>
         </g>
       ))}
+
+      {/* best value = cheapest qualifying entry */}
+      {lb.ranked[0] && (
+        <text x={sx(lb.ranked[0].pass)} y={sy(lb.ranked[0].cost_usd) + 20} textAnchor="middle" className="fr-best">
+          ★ best value · {lb.ranked[0].participant}
+        </text>
+      )}
     </svg>
   );
 }
