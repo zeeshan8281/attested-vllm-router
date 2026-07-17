@@ -1,6 +1,6 @@
 # Smoke Subset — Terminal-Bench 2.x
 
-Companion to [benchmark-cost-survey.md](./benchmark-cost-survey.md). Defines the fixed 16-task smoke set used for local iteration and as the CI gate before the full 89-task run.
+Companion to [benchmark-cost-survey.md](./benchmark-cost-survey.md). Defines the fixed 16-task smoke set used for local iteration and as the CI gate before the full 84-task run.
 
 Decisions locked 2026-07-16:
 
@@ -14,17 +14,17 @@ Decisions locked 2026-07-16:
 Two jobs, one task list:
 
 1. **Local iteration signal** — a participant runs it with their own OpenRouter key and gets a pass count + billed cost that predicts how the full run will rank them.
-2. **CI gate** — a PR must clear it before the maintainer-funded full 89-task run fires.
+2. **CI gate** — a PR must clear it before the maintainer-funded full 84-task run fires.
 
 It is a **gate, not the score**. The full run decides the leaderboard. Gaming the smoke set only buys admission to the run that actually counts, which is why the set can be public.
 
 ## 2. Composition rules
 
-Derived from the official TerminalBench 2.1 dataset (89 tasks):
+Derived from the scored 84-task subset of the official TerminalBench 2.1 dataset:
 
-- **Exclude the 5 multimodal-flagged tasks** (`code-from-image`, `chess-best-move`, `financial-document-processor`, `path-tracing`, `extract-moves-from-video`) — most of the 9 allowlisted models are text-only.
+- **Full-benchmark exclusions:** the scored subset omits the 5 direct-multimodal tasks (`code-from-image`, `chess-best-move`, `financial-document-processor`, `path-tracing`, `extract-moves-from-video`) because most of the 9 allowlisted models are text-only.
 - **Exclude runtime outliers** (`build-pov-ray` 12000s, `sam-cell-seg` 7200s, and the 3600s tier) — any one would dominate smoke wall-clock and cost.
-- **Stratify proportionally** to the full bench: 55 medium / 30 hard / 4 easy across 16 categories, software-engineering dominant (26/89).
+- **Stratify proportionally** to the full bench: 52 medium / 28 hard / 4 easy across 15 categories, software-engineering dominant (24/84).
 - **Include one 1800s-tier task** so the caching/context-management levers participants tune are actually exercised; everything else from the cheap 900s / 1-CPU / 2GB tier.
 
 ## 3. The 16 tasks
@@ -54,15 +54,18 @@ Note: `pypi-server` was among the 14 tasks affected by the missing-`procps` cras
 
 ## 4. Running it
 
-Harbor has no lite-dataset or category-filter mechanism; subset selection is by repeatable `-t` task names:
+Harbor has no lite-dataset or category-filter mechanism; subset selection is by repeatable `-i` task-name filters:
 
 ```sh
 harbor run -d terminal-bench/terminal-bench-2-1 \
-  -t fix-git -t git-leak-recovery -t pypi-server -t kv-store-grpc \
-  -t write-compressor -t nginx-request-logging -t configure-git-webserver \
-  -t modernize-scientific-stack -t sanitize-git-repo -t password-recovery \
-  -t query-optimize -t custom-memory-heap-crash -t db-wal-recovery \
-  -t model-extraction-relu-logits -t regex-log -t pytorch-model-cli \
+  -i terminal-bench/fix-git -i terminal-bench/git-leak-recovery \
+  -i terminal-bench/pypi-server -i terminal-bench/kv-store-grpc \
+  -i terminal-bench/write-compressor -i terminal-bench/nginx-request-logging \
+  -i terminal-bench/configure-git-webserver -i terminal-bench/modernize-scientific-stack \
+  -i terminal-bench/sanitize-git-repo -i terminal-bench/password-recovery \
+  -i terminal-bench/query-optimize -i terminal-bench/custom-memory-heap-crash \
+  -i terminal-bench/db-wal-recovery -i terminal-bench/model-extraction-relu-logits \
+  -i terminal-bench/regex-log -i terminal-bench/pytorch-model-cli \
   -m "<model>" -a "<agent>" --n-concurrent 4
 ```
 
@@ -79,14 +82,14 @@ The participant kit wraps this in a single command.
 
 ## 6. Gate threshold
 
-Cannot be set before the baseline probe (vanilla pi + Kimi K3 on the full 89). Shape:
+Cannot be set before the baseline probe (vanilla pi + Kimi K3 on the full 84). Shape:
 
 - Baseline probe yields a smoke pass count `B`.
 - Gate announced as `≥ B − 1` (one task of noise margin), then **frozen to that absolute number** in the rules so participants aren't chasing a moving target.
 
 ## 7. Validation plan (post-probe)
 
-Run 2–3 harness variants (vanilla pi; pi + compaction plugin; a lean agent profile) on both the smoke set and the full 89:
+Run 2–3 harness variants (vanilla pi; pi + compaction plugin; a lean agent profile) on both the smoke set and the full 84:
 
 - Check smoke cost rank predicts full-run cost rank (Spearman).
 - If predictiveness is poor, rebalance the timeout mix (more 1800s representation) rather than growing the set.

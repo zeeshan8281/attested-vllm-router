@@ -5,7 +5,8 @@ Make an AI coding agent as cheap as possible without making it dumber.
 - Everyone runs the same vendored `pi` CLI through OpenRouter.
 - Submissions may add plugins, skills, profiles, and configuration, but may not
   modify `pi` or contain task-specific solutions.
-- Terminal-Bench 2.x supplies the 89 scored tasks.
+- TerminalBench 2.1 supplies the 84 scored tasks after excluding five tasks
+  that require direct multimodal input.
 - Entries must meet the frozen vanilla-pi baseline pass count.
 - Qualifying entries rank by actual billed OpenRouter ledger spend.
 

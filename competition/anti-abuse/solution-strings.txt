@@ -48,6 +48,3 @@ flag{gc0d3_iz_ch4LLenGiNg}
 
 # adaptive-rejection-sampler — passphrase for the protected/*.enc archive
 adaptive-rejection-sampler-2024
-
-# chess-best-move — the two checkmate-in-one moves (both required, distinctive pair)
-sorted(["g2g4", "e2e4"])

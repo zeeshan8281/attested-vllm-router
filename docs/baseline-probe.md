@@ -12,6 +12,10 @@ is **monthly-budget-exempt** (D2), but still mints an explicitly capped OpenRout
 
 ## 1. Run the probe
 
+Before the full probe, run the manual `baseline-canary` workflow. It exercises
+the production baseline path on `fix-git` with a server-side $1 cap. Proceed
+only when its result is non-void and its Harbor trial has no errors.
+
 ### Recommended: the dedicated eval runner
 
 On the **Actions → baseline-probe → Run workflow** screen, select the default branch,
@@ -33,7 +37,7 @@ numbers in the separately reviewed PR described below.
 The selected cap is enforced server-side by the OpenRouter key. Baselines are exempt
 from the contributor monthly budget, but are never unlimited: the workflow offers
 `$25`, `$50` (default), or `$100`. Select the smallest amount you expect will let the
-89-task Kimi K3 run finish; a cap exhaustion is preserved as evidence but cannot safely
+84-task Kimi K3 run finish; a cap exhaustion is preserved as evidence but cannot safely
 freeze the thresholds.
 
 ### Local fallback
@@ -43,7 +47,7 @@ OPENROUTER_MANAGEMENT_KEY=sk-or-... \
   node competition/runner.mjs --type baseline --author _baseline
 # → results/runs/pr0-baseline-a1.json  { median_pass_count, median_billed_usd, ... }
 ```
-This runs the full 89-task bench once (D14 single trial) with the baseline model
+This runs the full 84-task bench once (D14 single trial) with the baseline model
 (`models.baseline_model`), pulls billed cost from the key ledger, and writes a
 `run_type: "baseline"` result. The leaderboard pins this row (§7.2).
 
@@ -61,7 +65,7 @@ can't hit the cap mid-bench.
 
 `B_smoke` = the baseline's pass count **on the 16 smoke tasks** (parse the probe's
 per-task `pass_vector`, or run one `--type smoke` baseline). Keep it separate from the
-89-task `B`.
+84-task `B`.
 
 ## 3. Commit
 One PR touching `competition.toml` only. Once merged, `pendingTbd(config)` returns `[]`

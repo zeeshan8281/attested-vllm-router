@@ -1,3 +1,5 @@
+# Official TerminalBench 2.1 subset excluding the five tasks that require
+# direct image/video/PDF interpretation. Most allowlisted models are text-only.
 adaptive-rejection-sampler
 bn-fit-modify
 break-filter-js-from-html
@@ -6,10 +8,8 @@ build-pmars
 build-pov-ray
 caffe-cifar-10
 cancel-async-tasks
-chess-best-move
 circuit-fibsqrt
 cobol-modernization
-code-from-image
 compile-compcert
 configure-git-webserver
 constraints-scheduling
@@ -21,11 +21,9 @@ distribution-search
 dna-assembly
 dna-insert
 extract-elf
-extract-moves-from-video
 feal-differential-cryptanalysis
 feal-linear-cryptanalysis
 filter-js-from-html
-financial-document-processor
 fix-code-vulnerability
 fix-git
 fix-ocaml-gc
@@ -55,7 +53,6 @@ nginx-request-logging
 openssl-selfsigned-cert
 overfull-hbox
 password-recovery
-path-tracing
 path-tracing-reverse
 polyglot-c-py
 polyglot-rust-c

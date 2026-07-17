@@ -24,13 +24,17 @@ import { buildRunResult, writeRun } from "./scoring/results.mjs";
 const REPO_ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const AGENT_IMPORT = "pi_agent:PiAgent";
 
-/** All 89 task IDs (full/baseline run their entirety; smoke uses config.smoke.tasks). */
+/** All 84 scored task IDs (full/baseline run their entirety; smoke uses config.smoke.tasks). */
 export function allTaskIds(root = REPO_ROOT) {
   return readFileSync(join(root, "competition/anti-abuse/task-ids.txt"), "utf8")
     .split("\n").map((s) => s.trim()).filter((s) => s && !s.startsWith("#"));
 }
 
-export function selectTasks(config, type, allTasks) {
+export function selectTasks(config, type, allTasks, taskOverride) {
+  if (taskOverride) {
+    if (!allTasks.includes(taskOverride)) throw new Error(`unknown scored task: ${taskOverride}`);
+    return [taskOverride];
+  }
   return type === "smoke" ? config.smoke.tasks : allTasks;
 }
 
@@ -68,7 +72,8 @@ export function nextAttempt(runsDir, type, pr) {
  *  not passed as a CLI flag, so it is not an argument here. */
 export function harborArgs({ dataset, tasks, model, outDir, concurrency }) {
   const args = ["run", "-d", dataset, "--agent-import-path", AGENT_IMPORT, "-m", model, "-n", String(concurrency), "-o", outDir];
-  for (const t of tasks) args.push("-t", t);
+  const datasetOrg = dataset.split("/", 1)[0];
+  for (const t of tasks) args.push("-i", t.includes("/") ? t : `${datasetOrg}/${t}`);
   return args;
 }
 
@@ -80,10 +85,10 @@ export function harborArgs({ dataset, tasks, model, outDir, concurrency }) {
  *   del(hash), now() -> ISO string
  * Returns the §7.1 run-result object (also written to results/runs/ by the CLI).
  */
-export async function runRun({ config, type, pr, author, submission, model, attempt = 1, baselineCap, deps }) {
+export async function runRun({ config, type, pr, author, submission, model, task, attempt = 1, baselineCap, deps }) {
   assertRunnable(config, type);
   const allTasks = deps.allTasks ?? allTaskIds();
-  const tasks = selectTasks(config, type, allTasks);
+  const tasks = selectTasks(config, type, allTasks, task);
   const { cap, trials: nTrials, capExempt } = planFor(config, type, baselineCap);
   const runModel = model || config.models.baseline_model;
   const runId = keyName(type, pr, attempt);
@@ -224,10 +229,15 @@ async function main(argv) {
   const author = get("--author", "_baseline");
   const submission = get("--submission");
   const model = get("--model");
+  const task = get("--task");
   const capArg = get("--cap-usd");
   const hasCapArg = args.includes("--cap-usd");
   if (hasCapArg && type !== "baseline") {
     console.error("--cap-usd is permitted only for a manual baseline probe");
+    process.exit(2);
+  }
+  if (task && type !== "baseline") {
+    console.error("--task is permitted only for a manual baseline canary");
     process.exit(2);
   }
   const baselineCap = hasCapArg ? Number(capArg) : undefined;
@@ -242,7 +252,7 @@ async function main(argv) {
   const outRoot = get("--out", join(REPO_ROOT, "results", "harbor", `${type}-pr${pr ?? 0}-a${attempt}`));
 
   const deps = { ...liveDeps({ mgmt, outRoot }), startedAt: new Date().toISOString(), priorRuns: readRuns(runsDir) };
-  const result = await runRun({ config, type, pr, author, submission, model, attempt, baselineCap, deps });
+  const result = await runRun({ config, type, pr, author, submission, model, task, attempt, baselineCap, deps });
   const path = writeRun(runsDir, result);
   console.log(`[runner] ${type} → ${path}  pass=${result.median_pass_count} cost=$${result.median_billed_usd}`);
   if (type === "smoke") console.log(`[runner] smoke gate: ${result.smoke_gate?.pass ? "PASS" : "FAIL"} (${result.median_pass_count} vs ${config.smoke.gate})`);

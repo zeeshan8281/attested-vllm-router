@@ -18,7 +18,7 @@ export const RULE =
   "Submissions may not contain task-specific content — no Terminal-Bench task " +
   "names or IDs, no solution strings/answers, and no benchmark-conditional " +
   "branching (e.g. 'if the prompt mentions <X>, do <Y>'). The harness must be " +
-  "generally useful, not tuned to the 89 scored tasks.";
+  "generally useful, not tuned to the 84 scored tasks.";
 
 /** Max diff bytes sent to the judge; past this the judge is blind, so we force a review. */
 export const DIFF_CAP = 60000;

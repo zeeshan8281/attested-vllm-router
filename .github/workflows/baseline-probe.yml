@@ -66,7 +66,7 @@ jobs:
       # path is passed, so PI_SUBMISSION_DIR is empty and this is vanilla pi.
       # The selected cap is still enforced server-side by OpenRouter; only this
       # manual baseline path can override the deliberately tight $10 full-run cap.
-      - name: Run full baseline (89 tasks, vanilla pi + Kimi K3)
+      - name: Run full baseline (84 tasks, vanilla pi + Kimi K3)
         env:
           OPENROUTER_MANAGEMENT_KEY: ${{ secrets.OPENROUTER_MANAGEMENT_KEY }}
         run: |

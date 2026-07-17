@@ -50,7 +50,9 @@ harbor run -d terminal-bench/terminal-bench-2-1 -t terminal-bench/<task> \
 ```
 
 Flag deltas vs `docs/smoke-subset.md` §4 (which assumes a newer/other harbor):
-- task selection: `-t/--task-name` (repeatable), **not** `-i` globs / `--task-ids`.
+- `-t/--task` selects one package reference such as `terminal-bench/fix-git`;
+  repeatable `-i/--include-task-name` filters a `-d` dataset run by qualified
+  task name, such as `terminal-bench/fix-git`.
 - `-o/--jobs-dir` for output; `-n/--n-concurrent`.
 - The evaluation runner applies its fail-closed task-network compose-template patch
   during image build; use that image for production-equivalent local checks.

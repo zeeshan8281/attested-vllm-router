@@ -7,7 +7,7 @@ route attention; humans make the final call.
 
 | File | Layer | Runs | Cost |
 |---|---|---|---|
-| `tripwire.mjs` + `task-ids.txt` + `solution-strings.txt` | 1 · static grep of the diff for the 89 task IDs / solution strings | every push | free |
+| `tripwire.mjs` + `task-ids.txt` + `solution-strings.txt` | 1 · static grep of the diff for the 84 scored task IDs / solution strings | every push | free |
 | `judge.mjs` + `judge-prompt.md` | 2 · LLM judge on the diff → clean / suspicious / violation | every push | one cheap call |
 
 Not here (elsewhere in the pipeline): mandatory human diff review before top
@@ -36,8 +36,8 @@ node --test competition/anti-abuse/*.test.mjs
 
 ## Maintenance
 
-- `task-ids.txt` — the 89 task dirs from `laude-institute/terminal-bench-2`
-  (regenerate: `gh api repos/laude-institute/terminal-bench-2/contents | jq -r '.[]|select(.type=="dir").name' | sort`).
+- `task-ids.txt` — the 84 scored task IDs from official TerminalBench 2.1. The
+  five direct-multimodal tasks are intentionally documented and excluded there.
 - `solution-strings.txt` — maintainer-curated distinctive strings from task
   solutions; seeded empty (task-id matching already covers lazy embedding).
 - `judge-prompt.md` — versioned; bump the version header when it changes so

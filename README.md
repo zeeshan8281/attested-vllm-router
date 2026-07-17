@@ -11,7 +11,7 @@ Make an AI coding agent **as cheap as possible without making it dumber.**
   CLI on OpenRouter. You may add plugins, skills, agent profiles, config — anything
   *except* modifying pi's source.
 - **Benchmark:** [Terminal-Bench 2.1](https://github.com/harbor-framework/terminal-bench-2-1)
-  (89 terminal-native tasks), run under [Harbor](https://www.harborframework.com).
+  (84-task modality-neutral subset), run under [Harbor](https://www.harborframework.com).
 - **Baseline:** vanilla pi + `moonshotai/kimi-k3`. Match/beat its pass count, then
   **lowest inference spend wins.**
 - **Score = the ledger.** Actual billed dollars from OpenRouter's generation records —
@@ -25,7 +25,7 @@ static checks + tripwire + LLM judge (Sonnet 4.6, blocks on suspicious+)
         ▼ clean
 smoke gate  — capped key → median-of-3 × 16 tasks → ledger → pass count ≥ gate
         ▼ pass (auto)
-full run    — capped key → 1 × 89 tasks → ledger → validity checks → results JSON
+full run    — capped key → 1 × 84 tasks → ledger → validity checks → results JSON
         ▼
 leaderboard (static JSON) → web UI
 ```

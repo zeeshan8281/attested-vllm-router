@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { harborArgs, selectTasks, planFor, keyName, nextAttempt, runRun } from "./runner.mjs";
+import { allTaskIds, harborArgs, selectTasks, planFor, keyName, nextAttempt, runRun } from "./runner.mjs";
 import { loadConfig } from "./scoring/config.mjs";
 
 // a frozen config so assertRunnable passes
@@ -27,14 +27,24 @@ function harborResult(passByTask) {
 }
 
 test("harborArgs is exact", () => {
-  const a = harborArgs({ dataset: "terminal-bench/terminal-bench-2-1", tasks: ["fix-git", "pypi-server"], model: "openrouter/z-ai/glm-5.2", outDir: "/o", concurrency: 4 });
-  assert.deepEqual(a, ["run", "-d", "terminal-bench/terminal-bench-2-1", "--agent-import-path", "pi_agent:PiAgent", "-m", "openrouter/z-ai/glm-5.2", "-n", "4", "-o", "/o", "-t", "fix-git", "-t", "pypi-server"]);
+  const a = harborArgs({ dataset: "terminal-bench/terminal-bench-2-1", tasks: ["fix-git", "terminal-bench/pypi-server"], model: "openrouter/z-ai/glm-5.2", outDir: "/o", concurrency: 4 });
+  assert.deepEqual(a, ["run", "-d", "terminal-bench/terminal-bench-2-1", "--agent-import-path", "pi_agent:PiAgent", "-m", "openrouter/z-ai/glm-5.2", "-n", "4", "-o", "/o", "-i", "terminal-bench/fix-git", "-i", "terminal-bench/pypi-server"]);
+});
+
+test("full benchmark is the 84-task modality-neutral subset", () => {
+  const tasks = allTaskIds();
+  assert.equal(tasks.length, 84);
+  for (const excluded of ["code-from-image", "chess-best-move", "financial-document-processor", "path-tracing", "extract-moves-from-video"]) {
+    assert.equal(tasks.includes(excluded), false);
+  }
 });
 
 test("selectTasks / planFor / keyName", () => {
   const c = frozenConfig();
   assert.equal(selectTasks(c, "smoke", ["a", "b", "c"]).length, 16);
   assert.deepEqual(selectTasks(c, "full", ["a", "b", "c"]), ["a", "b", "c"]);
+  assert.deepEqual(selectTasks(c, "baseline", ["a", "b", "c"], "b"), ["b"]);
+  assert.throws(() => selectTasks(c, "baseline", ["a", "b", "c"], "missing"), /unknown scored task/);
   assert.deepEqual(planFor(c, "smoke"), { cap: 1.5, trials: 3, capExempt: false });
   assert.deepEqual(planFor(c, "baseline"), { cap: 10, trials: 1, capExempt: true });
   assert.deepEqual(planFor(c, "baseline", 50), { cap: 50, trials: 1, capExempt: true });

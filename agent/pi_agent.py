@@ -63,7 +63,7 @@ class PiAgent(BaseInstalledAgent):
                 "PI_VENDOR_TARBALL is not set; refusing to run pi without a "
                 "checksum-verified vendored tarball (D20 / SEC C2b fail-closed)."
             )
-        self._verify_vendored_pi(tarball)
+        expected = self._verify_vendored_pi(tarball)
         await environment.upload_file(
             source_path=Path(tarball),
             target_path=_CONTAINER_TARBALL,
@@ -84,7 +84,7 @@ class PiAgent(BaseInstalledAgent):
         return Path(__file__).parent / "install-pi.sh.j2"
 
     @staticmethod
-    def _verify_vendored_pi(tarball: str) -> None:
+    def _verify_vendored_pi(tarball: str) -> str:
         """Verify the vendored tarball against PI_VENDOR_SHA256. Fail CLOSED: a
         missing/blank checksum RAISES rather than skipping the gate (SEC C2b) —
         an unverified tarball must never reach `npm install -g`."""
@@ -100,6 +100,7 @@ class PiAgent(BaseInstalledAgent):
             raise ValueError(
                 f"vendored pi checksum mismatch: expected {expected}, got {actual}"
             )
+        return expected
 
     @with_prompt_template
     async def run(

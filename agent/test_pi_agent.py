@@ -43,10 +43,14 @@ class _ExecResult:
 class _Environment:
     def __init__(self):
         self.calls = []
+        self.uploads = []
 
     async def exec(self, **kwargs):
         self.calls.append(kwargs)
         return _ExecResult()
+
+    async def upload_file(self, **kwargs):
+        self.uploads.append(kwargs)
 
 
 def test_run_command_shape(tmp_path, monkeypatch):
@@ -90,6 +94,23 @@ def test_install_template_verifies_sha256(tmp_path):
     assert "{{ vendor_sha256 }}" in template
 
 
+def test_install_uses_verified_checksum(tmp_path, monkeypatch):
+    blob = tmp_path / "pi.tgz"
+    blob.write_bytes(b"pretend-tarball")
+    import hashlib
+
+    expected = hashlib.sha256(blob.read_bytes()).hexdigest()
+    monkeypatch.setenv("PI_VENDOR_TARBALL", str(blob))
+    monkeypatch.setenv("PI_VENDOR_SHA256", expected)
+    env = _Environment()
+
+    asyncio.run(_agent(tmp_path).install(env))
+
+    assert env.uploads[0]["source_path"] == blob
+    assert expected in env.calls[-1]["command"]
+    assert "{{ vendor_sha256 }}" not in env.calls[-1]["command"]
+
+
 def test_checksum_gate(tmp_path, monkeypatch):
     blob = tmp_path / "pi.tgz"
     blob.write_bytes(b"pretend-tarball")
@@ -98,7 +119,7 @@ def test_checksum_gate(tmp_path, monkeypatch):
     good = hashlib.sha256(b"pretend-tarball").hexdigest()
 
     monkeypatch.setenv("PI_VENDOR_SHA256", good)
-    PiAgent._verify_vendored_pi(str(blob))  # matches -> no raise
+    assert PiAgent._verify_vendored_pi(str(blob)) == good
 
     monkeypatch.setenv("PI_VENDOR_SHA256", "0" * 64)
     with pytest.raises(ValueError, match="checksum mismatch"):

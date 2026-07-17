@@ -2,7 +2,7 @@
 
 Provisioning + operation of the single dedicated eval box for AutoRouter Arena
 v2. Everything here is scripted where practical; this doc is the authoritative
-sequence. One box runs both the smoke gate and the full 89-task benchmark.
+sequence. One box runs both the smoke gate and the full 84-task benchmark.
 
 ## 1. Box
 
@@ -136,7 +136,7 @@ sudo systemctl restart harness-arena-runner
 
 ## 4. Persistent Docker image cache
 
-TerminalBench 2.1's official Hub dataset owns the 89 task definitions and their
+TerminalBench 2.1's official Hub dataset owns the task definitions and their
 Docker-image pins. Harbor pulls each image into the host daemon on first use;
 the cache persists across ephemeral runner containers, so subsequent runs reuse
 those layers. Do not use the old `infra/prepull-images.sh` registry script: it
@@ -166,7 +166,7 @@ Two separate proxies come up as part of `docker compose up -d` (§3):
   requests; tasks cannot reach it.
 
 - Config: `infra/squid/squid.conf` (CONNECT-hostname allowlist; seed list per
-  §6.4, WP7 finalizes it via a log-only run over all 89 tasks).
+  §6.4, WP7 finalizes it via a log-only run over all 84 scored tasks).
 - Verify config before/after edits:
   `docker exec arena-squid squid -k parse` and
   `docker exec arena-runner-squid squid -k parse`.
@@ -264,7 +264,7 @@ outside this box:
 
 ## 7. Operational notes
 
-- **WP7 allowlist finalization:** before locking the allowlist, run the full 89
+- **WP7 allowlist finalization:** before locking the allowlist, run the full 84
   against a log-only proxy (comment out squid's final `http_access deny all` or
   temporarily `http_access allow CONNECT`, keep logging on) and diff observed
   CONNECT hosts against the §6.4 seed. Add only legitimate observed hosts.

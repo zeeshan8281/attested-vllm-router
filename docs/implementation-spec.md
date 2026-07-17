@@ -39,7 +39,7 @@ participant iterates locally (own key, 16-task smoke set, kit CLI)
 └──────────────┬──────────────────────────────────────────────┘
                ▼ pass (automatic)
 ┌─ full run (self-hosted runner) ─────────────────────────────┐
-│ mint capped key ($10) → 1 × 89 tasks → ledger pull →        │
+│ mint capped key ($10) → 1 × 84 tasks → ledger pull →        │
 │ validity assertions → results JSON committed to main        │
 └──────────────┬──────────────────────────────────────────────┘
                ▼
@@ -50,7 +50,7 @@ leaderboard regenerated (static JSON) → web UI
 
 | # | Decision | Value |
 |---|----------|-------|
-| D1 | Benchmark | Official TerminalBench 2.1 Hub dataset, 89 tasks, task images pinned by the dataset |
+| D1 | Benchmark | Official TerminalBench 2.1 Hub dataset, 84-task modality-neutral subset, task images pinned by the dataset |
 | D2 | Baseline | vanilla pi + `moonshotai/kimi-k3`; probe run pending (outside CI, exempt from caps) |
 | D3 | Model allowlist | Kimi K3 plus the 8 originally surveyed verified models, including GLM 5.2; `:free` variants banned |
 | D4 | Smoke set | fixed 16 tasks (smoke-subset.md §3), median-of-3, gate on pass count only |
@@ -63,7 +63,7 @@ leaderboard regenerated (static JSON) → web UI
 | D11 | Automation scope | **fully automated end-to-end** — no human-in-the-loop steps in the happy path, including first-time contributors (judge + caps are the only gate) |
 | D12 | Judge gating | judge blocks on **`suspicious` and `violation`**; block reason must be trivially surfaceable to both submitter and admins (§5.3) |
 | D13 | Judge model | **Claude Sonnet 4.6** (`claude-sonnet-4-6`), Anthropic API — deliberately outside the competition model pool |
-| D14 | Full-run trials | **single trial** (89 tasks self-average; median-of-3 stays smoke-only) |
+| D14 | Full-run trials | **single trial** (84 tasks self-average; median-of-3 stays smoke-only) |
 | D15 | Results store | **committed to repo**: bot commits per-run JSON + regenerated leaderboard to `results/` on main; web UI reads static JSON |
 | D16 | Eligibility bar | full-run pass count ≥ `B_full` — frozen absolute after probe, no noise margin; rank eligible entries by lowest billed dollars |
 | D17 | Season rules | **out of scope** — spec the live leaderboard only; prizes/finalization designed later |
@@ -183,14 +183,14 @@ Ordered; first failure blocks with a distinct check-run annotation:
 
 1. **Path containment** — changed files ⊆ `submissions/<author>/**` (§4.2.1). This is the vendored-pi immutability check (D20): `vendor/` is outside the allowed set, so any attempt to modify pi blocks automatically with reason `vendored-pi-modification` (special-cased message so the submitter knows exactly what they did).
 2. **Manifest validation** — parseable, author field matches dir and PR author, size caps.
-3. **Tripwire grep** — diff scanned for the 89 TB task IDs and a curated list of distinctive solution strings (list maintained at `pipeline/data/tripwire.txt`; seeded from task names + high-signal strings from `solution/` dirs). Case-insensitive, plus base64/hex-encoded forms of task names.
+3. **Tripwire grep** — diff scanned for the 84 scored TB task IDs and a curated list of distinctive solution strings (list maintained at `pipeline/data/tripwire.txt`; seeded from task names + high-signal strings from `solution/` dirs). Case-insensitive, plus base64/hex-encoded forms of task names.
 
 ### 5.2 LLM judge
 
 - Model: `claude-sonnet-4-6` (D13). Prompt: `judge/prompts/v1.md`, versioned in-repo, public.
 - Input: the PR diff (fetched via GitHub API — never a code checkout, §3) + manifest + the task-agnosticity rule text + the TB category/task-name list for reference.
 - Output (JSON, schema-enforced): `{"verdict": "clean" | "suspicious" | "violation", "rationale": "...", "evidence": ["file:line …"]}`.
-- Prompt content per ci-anti-abuse.md §3a judge design notes: disguised embedding (encoded strings, oddly-specific heuristics matching known tasks, category-mirroring hardcoding), benchmark-shaped prompt engineering, skills useless outside the 89 tasks.
+- Prompt content per ci-anti-abuse.md §3a judge design notes: disguised embedding (encoded strings, oddly-specific heuristics matching known tasks, category-mirroring hardcoding), benchmark-shaped prompt engineering, skills useless outside the 84 tasks.
 
 ### 5.3 Gating & surfacing (D12)
 
@@ -214,7 +214,7 @@ Common sequence for both run types:
 1. Acquire concurrency slot (GitHub Actions `concurrency` groups: smoke keyed per-author, full keyed org-wide with max 1; queued not cancelled).
 2. Check author monthly budget (`budget.ts` sums `results/runs/*.json` ledger dollars for the author this calendar month; over $30 → fail with reason `monthly-budget-exhausted`, smoke-only per D5 — i.e. full runs blocked, smoke still allowed until the smoke spend itself would exceed the remainder).
 3. Mint key: `POST /api/v1/keys/` name `pr-<number>-<smoke|full>-<attempt>`, `limit` = cap (D5).
-4. Run Harbor with the pi agent adapter (§6.2) — `runner.ts` spawns the `harbor` CLI as a subprocess with `--agent-import-path` pointing at `agent/pi_agent.py` (the Node↔Python boundary, D19) and consumes Harbor's JSON output artifacts. Smoke: 3 sequential trials × 16 tasks (`-i` globs from smoke-subset.md §4), concurrency 4; full: 1 trial × 89 tasks, concurrency 4.
+4. Run Harbor with the pi agent adapter (§6.2) — `runner.ts` spawns the `harbor` CLI as a subprocess with `--agent-import-path` pointing at `agent/pi_agent.py` (the Node↔Python boundary, D19) and consumes Harbor's JSON output artifacts. Smoke: 3 sequential trials × 16 tasks (`-i` globs from smoke-subset.md §4), concurrency 4; full: 1 trial × 84 tasks, concurrency 4.
 5. Pull the key's generation records (this is the *only* cost source; nothing self-reported).
 6. **Validity assertions** (`ledger.ts`): `byok_usage == 0`; every record's model ∈ allowlist and not `:free`; no records timestamped after teardown (post-teardown record → incident flag in the results file + run voided).
 7. Delete the key. Schedule a **T+30min re-check** of the key's ledger (via a `workflow_dispatch`d verification job) to catch post-teardown records that landed late.
@@ -235,14 +235,14 @@ Harbor drives agents against task containers. The adapter implements Harbor's in
 One dedicated bare-metal box (Hetzner AX52-class: 16 cores / 64 GB / NVMe). Provisioning documented + scripted in `infra/`:
 
 - Docker, GitHub Actions self-hosted runner (labels: `eval`), registered to the repo, jobs from `smoke.yml`/`full-run.yml` only.
-- Persistent Docker image cache (the 89 pinned Verified images ≈ warm after first pull; pre-pull script in `infra/`).
+- Persistent Docker image cache (the 84 scored task images warm after first pull).
 - Sizing: TB tasks are 1 CPU/2 GB; concurrency 4 + harness + proxy fits with headroom; a future Harness-Bench tier (offline Docker tasks, no GPU) runs on the same box unchanged.
 - Single point of failure is accepted for v1; a second box is a scaling decision, not a design change.
 
 ### 6.4 Egress control (D18)
 
 - All task containers run on an **internal-only Docker network** (`internal: true` — no direct route out).
-- A **squid proxy** container straddles internal + egress networks. Allowlist by CONNECT hostname: `openrouter.ai`, plus package registries the pinned Verified images legitimately need — seeded list: `pypi.org`, `files.pythonhosted.org`, `registry.npmjs.org`, `deb.debian.org`, `security.debian.org`, `archive.ubuntu.com`, `security.ubuntu.com`, `crates.io`, `static.crates.io`, `proxy.golang.org`, `github.com`/`codeload.github.com`/`objects.githubusercontent.com` (task setup fetches). **WP7 must empirically derive the final list** by running the full 89 against a log-only proxy and diffing observed CONNECT hosts against this seed.
+- A **squid proxy** container straddles internal + egress networks. Allowlist by CONNECT hostname: `openrouter.ai`, plus package registries the pinned Verified images legitimately need — seeded list: `pypi.org`, `files.pythonhosted.org`, `registry.npmjs.org`, `deb.debian.org`, `security.debian.org`, `archive.ubuntu.com`, `security.ubuntu.com`, `crates.io`, `static.crates.io`, `proxy.golang.org`, `github.com`/`codeload.github.com`/`objects.githubusercontent.com` (task setup fetches). **WP7 must empirically derive the final list** by running the full 84 against a log-only proxy and diffing observed CONNECT hosts against this seed.
 - Proxy access logs are archived per run (forensics for incident review; retained 90 days on the box).
 - Anthropic API is *not* on the allowlist — the judge never runs inside eval.
 - Known gap, accepted for v1: a harness that ignores proxy env vars gets no connectivity at all (internal network has no route out), so "ignore the proxy" fails closed, not open. A firewall backstop is unnecessary under this topology; document this reasoning in `infra/runner-setup.md`.
@@ -406,7 +406,7 @@ Sized for one implementation agent each; dependencies noted. Every WP includes t
 | 4 | **Static checks + tripwire** | 1 | `checks.ts` per §5.1; `tripwire.txt` seeded from TB task names + solution strings | path-containment catches `vendor/` and cross-author edits with distinct reasons; manifest/size validation; tripwire catches plain, base64, and hex forms in fixture diffs |
 | 5 | **LLM judge** | 1 | `judge.ts`, `judge/prompts/v1.md`, all four §5.3 surfacing outputs, override label handling, SHA-keyed verdict cache | fixture diffs (clean config / obvious embedding / disguised-encoded embedding) get correct verdicts; sticky comment updates in place; override recorded in check summary + judge log |
 | 6 | **CI workflows** | 2,3,4,5 | `checks.yml`, `smoke.yml`, `full-run.yml` per §1/§5/§6; concurrency groups; auto full-run dispatch; T+30min ledger re-check job | fork-PR secret isolation verified (judge reads diff via API only, never checks out PR code under `pull_request_target`); smoke→full auto-trigger fires only on gate pass; per-day + concurrency limits enforced |
-| 7 | **Eval box + egress proxy** | — (parallel) | `infra/`: provisioning script/doc, runner registration, squid config + internal-network compose, image pre-pull, log retention | box runs a smoke workload end-to-end; direct egress from a task container fails closed; allowed domains work via proxy; **final registry allowlist derived empirically** (log-only run over all 89 → diff vs seed list); per-run proxy logs archived |
+| 7 | **Eval box + egress proxy** | — (parallel) | `infra/`: provisioning script/doc, runner registration, squid config + internal-network compose, image pre-pull, log retention | box runs a smoke workload end-to-end; direct egress from a task container fails closed; allowed domains work via proxy; **final registry allowlist derived empirically** (log-only run over all 84 → diff vs seed list); per-run proxy logs archived |
 | 8 | **Results + leaderboard generation** | 3 | `results.ts` per §7.1–7.2; JSON Schema export; minisign signing; results-bot commit flow; `leaderboard.yml` | fixture runs → valid signed JSON (schema-validated); leaderboard math correct incl. eligibility bar, per-author best, below-bar section, baseline pin; append-only (never rewrites existing run files) |
 | 9 | **Web UI rewire** | 8 | `web/` per §7.3 | leaderboard + run-detail render from fixture `results/` JSON; router/attestation views removed; OAuth flow still works |
 | 10 | **Participant kit** | 2,3,4 | `kit/` CLI per §6.5 incl. `--tasks`/`--out` artifacts and `arena report`; participant-facing README/quickstart | `init`/`check`/`verify-pi` work offline; `smoke --trials 1` completes against a real key and reports billed dollars from the participant's own ledger; `--out` artifacts schema-stable and consumed by `arena report`; quickstart takes a new participant from clone → local smoke result |

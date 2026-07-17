@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Static tripwire — ci-anti-abuse §3a, step 1. Scans a submission diff for the
-// 89 Terminal-Bench task IDs and curated solution strings, to catch lazy answer-
+// 84 scored TerminalBench task IDs and curated solution strings, to catch lazy answer-
 // embedding (the task-agnosticity rule). Free, runs on every push. It is a
 // TRIAGE signal: findings label a PR for human review — they do not auto-fail.
 //

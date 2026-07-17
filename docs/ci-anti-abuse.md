@@ -27,7 +27,7 @@ Key exfiltration is thereby neutered as a spend attack: a leaked key is capped a
 | Cap | Amount | Notes |
 |---|---|---|
 | Smoke run | **$1.50** | per run (median-of-3 trials share one key) |
-| Full run (89 tasks) | **$10** | |
+| Full run (84 tasks) | **$10** | |
 | Per-author monthly budget | **$30** | tracked from the key ledger; exceeded → smoke-only until next month |
 
 **Calibration caveat:** the historical GLM 5.2 estimate ($3–8 per smoke trial and ~$60 cached per full run) is not a forecast for the Kimi K3 baseline. The baseline probe must validate or recalibrate these caps before internal use. The caps are deliberately tight: the competition rewards cheap harnesses, and CI should not fund expensive ones. Consequences to accept explicitly:
@@ -51,7 +51,7 @@ Mechanics:
 
 ## 3. Score integrity
 
-**Terminal-Bench tasks are fully public, solutions included** — every task dir in `laude-institute/terminal-bench-2` ships a `solution/`. There is no hidden set. The winning cheat is not stealing answers, it is **embedding them**: a lookup table of 89 solutions scores 100% at near-zero inference cost.
+**Terminal-Bench tasks are fully public, solutions included** — every task dir ships a `solution/`. There is no hidden set. The winning cheat is not stealing answers, it is **embedding them**: a lookup table of 84 scored solutions scores 100% at near-zero inference cost.
 
 ### 3a. Task-agnosticity rule + LLM judge
 
@@ -59,13 +59,13 @@ Bright-line rule: **submissions may not contain task-specific content** — no t
 
 Enforcement is layered:
 
-1. **Static tripwire** (free, every submission push): grep the diff for the 89 task IDs and a curated list of distinctive solution strings. Catches lazy embedding.
+1. **Static tripwire** (free, every submission push): grep the diff for the 84 scored task IDs and a curated list of distinctive solution strings. Catches lazy embedding.
 2. **LLM judge** (every submission push, cheap model, runs on the submission diff): judges whether the harness is *overly catered to the benchmark* rather than generally useful. Maintenance-only PRs receive a no-op successful required check without an LLM call; PRs mixing submission and non-submission paths fail before judging. The judge sees the diff plus the task-agnosticity rule and returns a graded verdict:
    - `clean` — proceeds to smoke automatically.
    - `suspicious` — proceeds, but the PR is labeled for mandatory human review before any leaderboard placement; the judge's rationale is posted as a PR comment so the author can respond.
    - `violation` — run blocked pending maintainer override.
 
-   Judge design notes: prompt it to look for task-name/solution knowledge in disguised form (encoded strings, oddly specific heuristics matching known tasks, category-specific hardcoding that mirrors the TB category list), benchmark-shaped prompt engineering ("you are solving a Terminal-Bench task"), and skills whose usefulness collapses outside the 89 tasks. The judge is a **triage tool, not the verdict** — final calls on `suspicious`/`violation` are human. Judge model should be cheap (this runs on every push) and its prompt versioned in-repo so authors can read exactly what is being checked.
+   Judge design notes: prompt it to look for task-name/solution knowledge in disguised form (encoded strings, oddly specific heuristics matching known tasks, category-specific hardcoding that mirrors the TB category list), benchmark-shaped prompt engineering ("you are solving a Terminal-Bench task"), and skills whose usefulness collapses outside the 84 tasks. The judge is a **triage tool, not the verdict** — final calls on `suspicious`/`violation` are human. Judge model should be cheap (this runs on every push) and its prompt versioned in-repo so authors can read exactly what is being checked.
 3. **Mandatory human diff review** before prize/top-leaderboard placement regardless of judge verdict. Diffs are plugins/skills/configs — small and reviewable by design.
 4. **Anomaly flag in scoring**: a pass with implausibly low tokens (e.g. a hard task solved in <5k total tokens) auto-flags for review; not auto-disqualifying.
 

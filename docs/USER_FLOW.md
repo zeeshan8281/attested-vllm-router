@@ -9,7 +9,7 @@ flowchart TD
   S --> J[LLM judge reviews the diff]
   J -->|clean| SM[Funded smoke gate]
   J -->|suspicious or violation| B[Blocked for maintainer review]
-  SM -->|pass| F[Full 89-task benchmark]
+  SM -->|pass| F[Full 84-task benchmark]
   SM -->|fail| I
   F --> R[Commit run JSON and regenerate leaderboard]
   R --> UI[Static leaderboard and run-detail UI]

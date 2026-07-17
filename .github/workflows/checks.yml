@@ -1,7 +1,7 @@
 # checks.yml — Stage 1: static checks on every PR; LLM judge on submissions (spec §5).
 #
 # Two jobs:
-#   static  — runs on pull_request. Checks out the PR merge ref and runs the
+#   static  — runs on pull_request. Checks out the immutable PR head and runs the
 #             static/tripwire suite (path-containment, manifest, size, tripwire).
 #             This is untrusted-code-adjacent but only reads the diff/tree; it
 #             holds NO secrets (fork PRs get none by default — spec §3).
@@ -43,10 +43,10 @@ jobs:
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout PR merge ref
+      - name: Checkout PR head
         uses: actions/checkout@v4
         with:
-          ref: ${{ github.event.pull_request.merge_commit_sha }}
+          ref: ${{ github.event.pull_request.head.sha }}
           fetch-depth: 0
 
       - uses: actions/setup-node@v4

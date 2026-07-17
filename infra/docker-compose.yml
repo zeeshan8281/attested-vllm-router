@@ -31,7 +31,7 @@
 #     does what it can at the network layer.
 #
 # NOTE ON RUNTIME TASK CONTAINERS: Harbor (invoked by runner.ts inside the
-# runner) creates the 89 task containers itself via the mounted Docker socket.
+# runner) creates the selected 84 task containers itself via the mounted Docker socket.
 # Those containers are NOT declared here. Harbor MUST attach them to the
 # `internal` network and inject HTTPS_PROXY/HTTP_PROXY=http://squid:3128 +
 # NO_PROXY per §6.2. The network is created here (external-referenceable name

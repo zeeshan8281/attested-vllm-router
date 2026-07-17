@@ -5,7 +5,7 @@
 //      vendored-pi immutability guard: any vendor/ edit blocks with its own reason)
 //   2. manifest          — parseable, entry.author == dir == PR author
 //   3. size caps         — ≤ max_files, ≤ max_bytes
-//   4. tripwire          — the 89 task IDs / solution strings (from tripwire.mjs)
+//   4. tripwire          — the 84 task IDs / solution strings (from tripwire.mjs)
 //
 //   git diff origin/main...HEAD | node competition/anti-abuse/checks.mjs [--author X]
 //   node competition/anti-abuse/checks.mjs --diff some.diff [--author X] [--json]
