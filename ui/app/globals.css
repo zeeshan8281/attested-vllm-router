@@ -356,3 +356,24 @@ table.board .num, table.board th.num { text-align: right; font-family: var(--fon
 .fr-axis { font-size: 10px; fill: var(--muted-foreground); font-family: var(--font-mono); }
 .fr-label { font-size: 11px; fill: var(--muted-foreground); }
 .frontier circle:hover { opacity: 1; r: 7; }
+
+/* ── task × submission heatmap ── */
+.heatmap { overflow-x: auto; border: 1px solid var(--border); border-radius: var(--radius-lg); }
+.heatmap table { border-collapse: collapse; font-size: 12px; }
+.heatmap th, .heatmap td { padding: 3px 6px; white-space: nowrap; }
+.heatmap thead th { position: sticky; top: 0; background: var(--card); color: var(--muted-foreground); font-weight: 600; font-size: 11px; border-bottom: 1px solid var(--border); }
+.heatmap th.hm-col { text-align: left; }
+.heatmap th.hm-col span { display: inline-block; max-width: 84px; overflow: hidden; text-overflow: ellipsis; }
+.hm-task { font-family: var(--font-mono); text-align: left; position: sticky; left: 0; background: var(--background); }
+.hm-task a { color: var(--foreground); text-decoration: none; }
+.hm-task a:hover { color: var(--primary); }
+.hm-rate { width: 92px; }
+.hm-ratebar { display: inline-block; width: 46px; height: 7px; background: var(--secondary); border-radius: 999px; overflow: hidden; vertical-align: middle; }
+.hm-ratebar span { display: block; height: 100%; background: var(--muted-foreground); }
+.hm-ratenum { margin-left: 6px; color: var(--muted-foreground); font-variant-numeric: tabular-nums; }
+.hm-c { text-align: center; }
+.hm-cell { display: inline-block; width: 16px; height: 16px; border-radius: 3px; }
+.hm-cell.pass { background: #16a34a; }
+.hm-cell.fail { background: #fca5a5; }
+.hm-cell.none { background: var(--secondary); }
+.hm-c a:hover .hm-cell { outline: 2px solid var(--foreground); }
