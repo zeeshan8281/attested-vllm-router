@@ -11,8 +11,8 @@ Two patches, both fail-closed (any mismatch = non-zero exit, image build fails):
 2. Task-container network + egress proxy (docker-compose.yml topology, SEC C2c):
    harbor's two compose templates get replaced with copies that attach the task
    container to the external `arena-internal` network (overridable via
-   HARBOR_TASK_NETWORK) and pass the standard proxy vars through from the
-   harbor process env. Originals are sha256-verified first so a harbor bump
+   HARBOR_TASK_NETWORK) and receive task-specific proxy vars rather than
+   inheriting the runner's control-plane proxy. Originals are sha256-verified first so a harbor bump
    can't silently ship templates we'd clobber.
 """
 
@@ -79,7 +79,7 @@ def main() -> None:
         sys.exit("REFUSING: upload_dir source did not match the expected block")
     DOCKER_PY.write_text(text.replace(UPLOAD_DIR_OLD, UPLOAD_DIR_NEW))
 
-    # 2. compose templates -> arena-internal + proxy passthrough
+    # 2. compose templates -> arena-internal + task-proxy wiring
     for name in ("docker-compose-build.yaml", "docker-compose-prebuilt.yaml"):
         src = PATCHED_TEMPLATE_DIR / name
         if not src.exists():
@@ -94,8 +94,8 @@ def main() -> None:
     assert 'rstrip("/")' in src, "upload_dir patch did not take"
     for name in ("docker-compose-build.yaml", "docker-compose-prebuilt.yaml"):
         t = (TEMPLATE_DIR / name).read_text()
-        assert "arena-internal" in t and "HTTP_PROXY" in t, f"{name} patch did not take"
-    print("harbor patched: upload_dir fix + arena-internal/proxy compose templates")
+        assert "arena-internal" in t and "HARBOR_TASK_HTTP_PROXY" in t, f"{name} patch did not take"
+    print("harbor patched: upload_dir fix + arena-internal/task-proxy compose templates")
 
 
 if __name__ == "__main__":

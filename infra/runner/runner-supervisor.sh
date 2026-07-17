@@ -14,16 +14,16 @@ set -Eeuo pipefail
 
 compose=(docker compose -f "$HARNESS_ARENA_DIR/infra/docker-compose.yml")
 
-wait_for_squid() {
-  local attempts=30 status
+wait_for_proxy() {
+  local container="$1" attempts=30 status
   while (( attempts-- > 0 )); do
-    status="$(docker inspect --format '{{if .State.Health}}{{.State.Health.Status}}{{end}}' arena-squid 2>/dev/null || true)"
+    status="$(docker inspect --format '{{if .State.Health}}{{.State.Health.Status}}{{end}}' "$container" 2>/dev/null || true)"
     if [[ "$status" == "healthy" ]]; then
       return 0
     fi
     sleep 2
   done
-  echo "arena-squid did not become healthy" >&2
+  echo "$container did not become healthy" >&2
   return 1
 }
 
@@ -48,8 +48,9 @@ mint_runner_token() {
 }
 
 cd "$HARNESS_ARENA_DIR"
-"${compose[@]}" up -d squid
-wait_for_squid
+"${compose[@]}" up -d squid runner-squid
+wait_for_proxy arena-squid
+wait_for_proxy arena-runner-squid
 
 while true; do
   runner_token="$(mint_runner_token)"
