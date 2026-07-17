@@ -80,7 +80,9 @@ export function parseHarborResult(result) {
   const passed = Object.values(passVector).filter(Boolean).length;
   return {
     n_trials: stats.n_trials ?? result?.n_total_trials ?? 0,
-    n_errors: stats.n_errors ?? 0,
+    // Harbor 0.18 reports this as n_errored_trials. Retain the legacy fallback
+    // for older fixtures/results, but do not silently erase current failures.
+    n_errors: stats.n_errored_trials ?? stats.n_errors ?? 0,
     passVector,
     passed,
   };
