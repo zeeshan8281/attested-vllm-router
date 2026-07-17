@@ -8,6 +8,7 @@ export const dynamic = "force-dynamic";
 export default async function Home() {
   const lb = await fetchLeaderboard();
   const best = lb?.ranked[0]; // ranked = cheapest-qualifying first
+  const saved = best && lb?.baseline ? lb.baseline.cost_usd - best.cost_usd : null;
 
   return (
     <div className="wrap">
