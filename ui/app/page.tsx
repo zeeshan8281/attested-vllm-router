@@ -1,4 +1,4 @@
-import { fetchLeaderboard } from "@/lib/arena";
+import { fetchLeaderboard, usd } from "@/lib/arena";
 import Leaderboard from "@/components/Leaderboard";
 import Frontier from "@/components/Frontier";
 
@@ -7,6 +7,8 @@ export const dynamic = "force-dynamic";
 
 export default async function Home() {
   const lb = await fetchLeaderboard();
+  const best = lb?.ranked[0]; // ranked = cheapest-qualifying first
+  const saved = best && lb?.baseline ? lb.baseline.cost_usd - best.cost_usd : null;
 
   return (
     <div className="wrap">
@@ -26,6 +28,17 @@ export default async function Home() {
           Baseline (vanilla pi + GLM 5.2): <b>{lb.baseline.pass}</b> passed at{" "}
           <b>${lb.baseline.cost_usd.toFixed(4)}</b> · eligibility bar <b>{lb.eligibility_bar}</b> passed.
         </p>
+      )}
+
+      {best && (
+        <div className="statcards" style={{ marginBottom: 28 }}>
+          <div className="statcard"><span className="statcard__n">{usd(best.cost_usd)}</span><span className="statcard__l">cheapest qualifying · {best.participant}</span></div>
+          <div className="statcard"><span className="statcard__n">{best.pass}</span><span className="statcard__l">tasks passed</span></div>
+          {saved != null && saved > 0 && (
+            <div className="statcard"><span className="statcard__n">{usd(saved)}</span><span className="statcard__l">under baseline</span></div>
+          )}
+          <div className="statcard"><span className="statcard__n">{(lb?.ranked.length ?? 0) + (lb?.below_bar.length ?? 0)}</span><span className="statcard__l">harnesses submitted</span></div>
+        </div>
       )}
 
       {lb && (lb.ranked.length + lb.below_bar.length) > 0 && (
