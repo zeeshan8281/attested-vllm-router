@@ -29,7 +29,7 @@ export default function Leaderboard({ rows }: { rows: LeaderRow[] }) {
             <th>Participant</th>
             <th className="num" title="Terminal-Bench tasks solved (out of 89)">Passed</th>
             <th className="num" title="Real dollars billed by OpenRouter for the whole run">Billed cost</th>
-            <th className="num">$/passed</th>
+            <th className="num" title="Billed cost divided by tasks passed — efficiency per solved task">$/passed</th>
           </tr>
         </thead>
         <tbody>
