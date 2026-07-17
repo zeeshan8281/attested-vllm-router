@@ -410,3 +410,9 @@ table.board .num, table.board th.num { text-align: right; font-family: var(--fon
 .hm-controls { display: flex; align-items: center; gap: 8px; margin: 4px 0 8px; font-size: 12px; }
 .hm-sort { border: 1px solid var(--border); background: var(--card); border-radius: 999px; padding: 3px 10px; cursor: pointer; font-size: 12px; }
 .hm-sort.on { background: var(--foreground); color: var(--background); border-color: var(--foreground); }
+
+/* ─────────────────────────  How it works  ───────────────────────── */
+.hiw { margin-top: 48px; padding-top: 32px; border-top: 1px solid var(--color-border); }
+.hiw__title { font-family: var(--font-heading); font-size: 20px; margin-bottom: 20px; }
+.hiw__steps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px; }
+@media (max-width: 720px) { .hiw__steps { grid-template-columns: 1fr; } }
