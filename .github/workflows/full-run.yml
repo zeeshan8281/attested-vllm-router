@@ -220,3 +220,55 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh workflow run leaderboard.yml
+
+  # Sync the just-committed run into the DB (runs + trials + task_results +
+  # submissions). Runs in a DEDICATED `neon-write` environment so DATABASE_URL
+  # never shares a trust boundary with the money-spending inference key or the
+  # results-write PAT (spec §3, same least-privilege split as neon-cleanup). It
+  # checks out main AFTER the results commit landed, so results/runs/ already has
+  # the new file, then upserts it. The committed JSON stays source-of-truth and
+  # the whole DB is rebuildable via `npm run db:sync` (all files).
+  sync-neon:
+    needs: full
+    if: always() && needs.full.result == 'success' && needs.full.outputs.committed == 'true'
+    runs-on: ubuntu-latest
+    environment: neon-write        # secrets.DATABASE_URL(_UNPOOLED) only (spec §3)
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout main (post-commit; has the new run file)
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 1
+          persist-credentials: false
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Install ui/db tooling
+        working-directory: ui
+        run: npm ci
+
+      # Apply pending migrations, then upsert the run committed for this PR. The
+      # sync re-verifies content_sha256 before writing; a tampered/edited run file
+      # is refused. File selected by this PR's run-id prefix (pr<n>-full-*) —
+      # deterministic because full runs serialize org-wide (concurrency=1) and
+      # only the trusted bot writes here.
+      - name: Migrate + sync run into Neon
+        working-directory: ui
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          DATABASE_URL_UNPOOLED: ${{ secrets.DATABASE_URL_UNPOOLED }}
+        run: |
+          set -euo pipefail
+          npm run db:push
+          PR="${{ github.event.inputs.pr }}"
+          FILE="$(ls -t ../results/runs/pr${PR}-full-*.json 2>/dev/null | head -n1)"
+          if [ -z "$FILE" ]; then
+            echo "No results/runs/pr${PR}-full-*.json to sync." >&2
+            exit 1
+          fi
+          echo "Syncing $FILE"
+          npx tsx scripts/sync-runs.ts --file "$FILE"

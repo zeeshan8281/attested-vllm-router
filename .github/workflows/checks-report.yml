@@ -1,0 +1,99 @@
+# checks-report.yml — record submission DENIALS into the DB (submissions table).
+#
+# The static-check and judge gates in checks.yml block a PR BEFORE any billed run
+# executes, so those denied attempts never produce a results/runs/<id>.json and
+# are invisible to scripts/sync-runs.ts (which walks committed run files). This
+# workflow closes that gap: it fires after `checks` completes, reads the outcome
+# artifacts those jobs uploaded (static-outcome / judge-outcome — metadata only,
+# never PR code), and upserts a `submissions` row for each denial.
+#
+# TRUST BOUNDARY (spec §3): runs in the dedicated `neon-write` environment via the
+# trusted default-branch copy of this workflow (workflow_run), exactly like
+# smoke.yml. DATABASE_URL therefore never touches the fork-PR-adjacent `static`
+# job. We only ingest metadata the trusted jobs produced; no untrusted code runs.
+name: checks-report
+
+on:
+  workflow_run:
+    workflows: [checks]
+    types: [completed]
+
+concurrency:
+  group: checks-report-${{ github.event.workflow_run.id }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  actions: read           # download artifacts from the triggering checks run
+
+jobs:
+  record:
+    runs-on: ubuntu-latest
+    environment: neon-write        # secrets.DATABASE_URL(_UNPOOLED) only (spec §3)
+    steps:
+      - name: Checkout trusted default-branch tooling
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          fetch-depth: 1
+          persist-credentials: false
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Install ui/db tooling
+        working-directory: ui
+        run: npm ci
+
+      # Pull the outcome artifacts from the checks run that triggered us. Either
+      # may be absent (maintenance PR, judge skipped, etc.) — that's fine.
+      - name: Download checks outcome artifacts
+        uses: actions/download-artifact@v4
+        with:
+          run-id: ${{ github.event.workflow_run.id }}
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/outcomes
+          pattern: "*-outcome"
+          merge-multiple: true
+        continue-on-error: true
+
+      # Record any DENIED outcome. Scored outcomes here are provisional (the run
+      # hasn't happened yet) and are intentionally NOT written — the authoritative
+      # scored/voided row comes from scripts/sync-runs.ts after the full run lands.
+      - name: Record denials into the DB
+        working-directory: ui
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          DATABASE_URL_UNPOOLED: ${{ secrets.DATABASE_URL_UNPOOLED }}
+        run: |
+          set -euo pipefail
+          DIR="$RUNNER_TEMP/outcomes"
+          if [ ! -d "$DIR" ]; then
+            echo "No outcome artifacts; nothing to record."
+            exit 0
+          fi
+          for f in "$DIR"/static.json "$DIR"/judge.json; do
+            [ -f "$f" ] || continue
+            OUTCOME="$(node -e 'process.stdout.write(require(process.argv[1]).outcome||"")' "$f")"
+            if [ "$OUTCOME" != "denied" ]; then
+              echo "Skipping non-denial outcome in $f ($OUTCOME)."
+              continue
+            fi
+            PR="$(node -e 'process.stdout.write(String(require(process.argv[1]).pr||""))' "$f")"
+            AUTHOR="$(node -e 'process.stdout.write(require(process.argv[1]).author||"")' "$f")"
+            HEAD_SHA="$(node -e 'process.stdout.write(require(process.argv[1]).head_sha||"")' "$f")"
+            STAGE="$(node -e 'process.stdout.write(require(process.argv[1]).stage||"")' "$f")"
+            REASON="$(node -e 'process.stdout.write(require(process.argv[1]).reason||"")' "$f")"
+            DETAIL="$(node -e 'const o=require(process.argv[1]);process.stdout.write(o.detail||"")' "$f")"
+            # Extract just the findings payload for --findings-file (the artifact
+            # wraps it alongside metadata).
+            FINDINGS="$RUNNER_TEMP/findings.json"
+            node -e 'const o=require(process.argv[1]);require("fs").writeFileSync(process.argv[2],JSON.stringify(o.findings??null))' "$f" "$FINDINGS"
+            echo "Recording $STAGE denial for PR #$PR ($AUTHOR): $REASON"
+            npx tsx scripts/record-submission.ts \
+              --pr "$PR" --author "$AUTHOR" --head-sha "$HEAD_SHA" \
+              --stage "$STAGE" --outcome denied --reason "$REASON" \
+              ${DETAIL:+--detail "$DETAIL"} \
+              --findings-file "$FINDINGS"
+          done

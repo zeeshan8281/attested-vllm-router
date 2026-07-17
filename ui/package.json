@@ -10,7 +10,8 @@
     "test": "node --import tsx --test lib/*.test.ts",
     "db:generate": "drizzle-kit generate",
     "db:push": "drizzle-kit push",
-    "db:sync": "tsx scripts/sync-runs.ts"
+    "db:sync": "tsx scripts/sync-runs.ts",
+    "db:record": "tsx scripts/record-submission.ts"
   },
   "dependencies": {
     "@neondatabase/serverless": "^1.1.0",

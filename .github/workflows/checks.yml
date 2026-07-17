@@ -81,6 +81,42 @@ jobs:
             --diff "$RUNNER_TEMP/pr.diff" \
             --author "${{ github.event.pull_request.user.login }}"
 
+      # Capture the machine-readable outcome (block + reason) for the trusted
+      # denial reporter (checks-report.yml). No secrets here — this job is
+      # fork-PR-adjacent — so we only persist metadata as an artifact; the
+      # reporter, running in the neon-write environment, does the DB write.
+      - name: Record static outcome for reporter
+        if: always() && steps.paths.outputs.has_submission == 'true'
+        run: |
+          set -euo pipefail
+          node competition/anti-abuse/checks.mjs \
+            --diff "$RUNNER_TEMP/pr.diff" \
+            --author "${{ github.event.pull_request.user.login }}" \
+            --json > "$RUNNER_TEMP/static-outcome.json" || true
+          node -e '
+            const fs=require("fs");
+            const o=JSON.parse(fs.readFileSync(process.env.RUNNER_TEMP+"/static-outcome.json","utf8"));
+            const rec={
+              pr: "${{ github.event.pull_request.number }}",
+              author: "${{ github.event.pull_request.user.login }}",
+              head_sha: "${{ github.event.pull_request.head.sha }}",
+              stage: "static",
+              outcome: o.block ? "denied" : "scored",
+              reason: o.block ? o.reason : null,
+              findings: o.findings ?? null,
+            };
+            fs.mkdirSync(process.env.RUNNER_TEMP+"/report",{recursive:true});
+            fs.writeFileSync(process.env.RUNNER_TEMP+"/report/static.json", JSON.stringify(rec));
+          '
+
+      - name: Upload static outcome
+        if: always() && steps.paths.outputs.has_submission == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: static-outcome
+          path: ${{ runner.temp }}/report/static.json
+          if-no-files-found: ignore
+
       # Non-submission (maintenance) PRs are allowed from trusted associations:
       # the repo OWNER plus org MEMBERs and repo COLLABORATORs (all have write
       # access). This job runs on the `pull_request` event with NO secrets, so
@@ -298,3 +334,39 @@ jobs:
         run: |
           echo "Judge verdict '${{ steps.judge.outputs.verdict }}' blocks this PR (spec §5.3/D12)."
           exit 1
+
+      # Persist the verdict + PR metadata for the trusted denial reporter
+      # (checks-report.yml). The reporter records denied attempts into the DB; this
+      # job already holds the (trusted) verdict, so we just hand it forward as an
+      # artifact rather than writing to the DB from here.
+      - name: Record judge outcome for reporter
+        if: always()
+        run: |
+          node -e '
+            const fs=require("fs");
+            let v={};
+            try { v=JSON.parse(fs.readFileSync(process.env.RUNNER_TEMP+"/verdict.json","utf8")); } catch {}
+            const verdict=v.verdict||"error";
+            const overridden=${{ contains(github.event.pull_request.labels.*.name, "judge-override") }};
+            const denied = verdict!=="clean" && !overridden;
+            const rec={
+              pr: "${{ github.event.pull_request.number }}",
+              author: "${{ github.event.pull_request.user.login }}",
+              head_sha: "${{ github.event.pull_request.head.sha }}",
+              stage: "judge",
+              outcome: denied ? "denied" : "scored",
+              reason: denied ? verdict : null,
+              detail: v.rationale || null,
+              findings: v.reasons ?? null,
+            };
+            fs.mkdirSync(process.env.RUNNER_TEMP+"/report",{recursive:true});
+            fs.writeFileSync(process.env.RUNNER_TEMP+"/report/judge.json", JSON.stringify(rec));
+          '
+
+      - name: Upload judge outcome
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: judge-outcome
+          path: ${{ runner.temp }}/report/judge.json
+          if-no-files-found: ignore

@@ -262,6 +262,18 @@ jobs:
             exit 1
           fi
 
+      # Preserve the smoke result JSON for the DB sync (sync-smoke job). Unlike a
+      # full run this is NOT committed to main — smoke is an ephemeral gate, so its
+      # git history stays full-only. always() so a failed-gate smoke's data (which
+      # runner.mjs still wrote) is captured too.
+      - name: Upload smoke result
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: smoke-result-pr${{ needs.gate.outputs.pr }}
+          path: results/runs/pr${{ needs.gate.outputs.pr }}-smoke-a*.json
+          if-no-files-found: ignore
+
   # On smoke pass, automatically kick the full run (spec §6.1.9/D6).
   trigger-full:
     needs: smoke
@@ -278,3 +290,61 @@ jobs:
             -f pr="${{ needs.smoke.outputs.pr }}" \
             -f author="${{ needs.smoke.outputs.author }}" \
             -f head_sha="${{ needs.smoke.outputs.head_sha }}"
+
+  # Sync the smoke result into the DB (runs + trials + task_results + submission
+  # for run_type='smoke'). Runs whether the gate passed or failed, so a
+  # submission's smoke performance is queryable either way. Dedicated neon-write
+  # environment (spec §3): DATABASE_URL never shares a trust boundary with the
+  # inference key. The smoke JSON is NOT committed to git — it flows to the DB via
+  # the uploaded artifact only, so the DB row is the sole persistent smoke record.
+  sync-smoke:
+    needs: smoke
+    if: always() && needs.smoke.result != 'skipped' && needs.smoke.result != 'cancelled'
+    runs-on: ubuntu-latest
+    environment: neon-write        # secrets.DATABASE_URL(_UNPOOLED) only (spec §3)
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout trusted default-branch tooling
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          fetch-depth: 1
+          persist-credentials: false
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Install ui/db tooling
+        working-directory: ui
+        run: npm ci
+
+      # The smoke result was produced by the trusted runner.mjs on the eval-runner
+      # job (not participant code); we only ingest that JSON artifact here.
+      - name: Download smoke result
+        uses: actions/download-artifact@v4
+        with:
+          name: smoke-result-pr${{ needs.smoke.outputs.pr }}
+          path: ${{ github.workspace }}/results/runs
+        continue-on-error: true
+
+      # Push the schema, then upsert the smoke run file (content_sha256 re-verified
+      # by sync-runs.ts). No-op if the artifact was absent (e.g. runner crashed
+      # before writing a result).
+      - name: Migrate + sync smoke run into Neon
+        working-directory: ui
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          DATABASE_URL_UNPOOLED: ${{ secrets.DATABASE_URL_UNPOOLED }}
+        run: |
+          set -euo pipefail
+          PR="${{ needs.smoke.outputs.pr }}"
+          FILE="$(ls -t ../results/runs/pr${PR}-smoke-a*.json 2>/dev/null | head -n1)"
+          if [ -z "$FILE" ]; then
+            echo "No smoke result artifact for PR #${PR}; nothing to sync."
+            exit 0
+          fi
+          npm run db:push
+          echo "Syncing $FILE"
+          npx tsx scripts/sync-runs.ts --file "$FILE"
