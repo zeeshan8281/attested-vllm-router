@@ -72,14 +72,19 @@ def test_run_command_shape(tmp_path, monkeypatch):
     assert "/logs/artifacts/pi-output.jsonl" not in run["command"]
 
 
-def test_run_terminates_options_before_hyphen_prefixed_instruction(tmp_path, monkeypatch):
+def test_run_feeds_hyphen_prefixed_instruction_on_stdin(tmp_path, monkeypatch):
+    # Pi's CLI has no "--" separator and rejects any argv token starting with "-".
+    # The instruction must be piped in on stdin so leading hyphens are read as the
+    # prompt, not parsed as flags.
     monkeypatch.setenv("OPENROUTER_API_KEY", "sk-test")
     monkeypatch.delenv("PI_AGENT_ECHO", raising=False)
     a = _agent(tmp_path, model_name="openrouter/z-ai/glm-5.2")
     env = _Environment()
     asyncio.run(a.run("- You are given a broken model", env, None))
     run = env.calls[-1]["command"]
-    assert "-- '- You are given a broken model'" in run
+    # instruction goes to stdin via printf, before pi, and is never an argv token
+    assert "printf '%s' '- You are given a broken model' | pi --print" in run
+    assert " -- " not in run
 
 
 def test_echo_mode_needs_no_model_or_key(tmp_path, monkeypatch):
