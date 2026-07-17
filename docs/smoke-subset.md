@@ -5,7 +5,7 @@ Companion to [benchmark-cost-survey.md](./benchmark-cost-survey.md). Defines the
 Decisions locked 2026-07-16:
 
 - **Size: 16 tasks**, same set for local iteration and CI, fully public. (Faster/cheaper local iteration is a possible future improvement — punted for now.)
-- **Gate threshold: frozen to an absolute number after the baseline probe run** (vanilla pi + GLM 5.2). Announced as "baseline − 1" until then.
+- **Gate threshold: frozen to an absolute number after the baseline probe run** (vanilla pi + Kimi K3). Announced as "baseline − 1" until then.
 - **Image set pinned to Terminal-Bench 2.0 Verified / 2.1** (`xiangyangli/<task>:20260204` rebuilds). The Verified fixes (procps/python3 installed everywhere, nproc cap, instruction corrections) remove environment-caused failures that would otherwise add noise to both smoke and full runs.
 
 ## 1. Purpose
@@ -21,7 +21,7 @@ It is a **gate, not the score**. The full run decides the leaderboard. Gaming th
 
 Derived from the full task registry (`laude-institute/terminal-bench-2`, 89 tasks, all `task.toml` metadata parsed 2026-07-16):
 
-- **Exclude the 5 multimodal-flagged tasks** (`code-from-image`, `chess-best-move`, `financial-document-processor`, `path-tracing`, `extract-moves-from-video`) — most of the 8 allowlisted models are text-only.
+- **Exclude the 5 multimodal-flagged tasks** (`code-from-image`, `chess-best-move`, `financial-document-processor`, `path-tracing`, `extract-moves-from-video`) — most of the 9 allowlisted models are text-only.
 - **Exclude runtime outliers** (`build-pov-ray` 12000s, `sam-cell-seg` 7200s, and the 3600s tier) — any one would dominate smoke wall-clock and cost.
 - **Stratify proportionally** to the full bench: 55 medium / 30 hard / 4 easy across 16 categories, software-engineering dominant (26/89).
 - **Include one 1800s-tier task** so the caching/context-management levers participants tune are actually exercised; everything else from the cheap 900s / 1-CPU / 2GB tier.
@@ -73,11 +73,12 @@ The participant kit wraps this in a single command.
 - Each trial scored independently: tasks passed + total billed dollars from OpenRouter generation records (cache telemetry included).
 - Report the **median pass count** and **median cost** across the 3 trials. Not pass@3 (inflates), not mean (outlier-sensitive).
 - **Smoke gate = pass count only.** Cost is recorded and displayed but not gated at smoke stage — cost judgment belongs to the full run, where it is measured properly.
-- Estimated cost per trial, vanilla pi + GLM 5.2: **$3–8** (900s timeouts cap token burn; optimized harnesses run cheaper). A full median-of-3 local iteration: roughly $10–25 unoptimized.
+- Kimi K3's smoke cost is deliberately left uncalibrated until the baseline probe; the
+  probe result will determine whether the current CI caps are suitable.
 
 ## 6. Gate threshold
 
-Cannot be set before the baseline probe (vanilla pi + GLM 5.2 on the full 89, punted until OpenRouter key usage refreshes). Shape:
+Cannot be set before the baseline probe (vanilla pi + Kimi K3 on the full 89). Shape:
 
 - Baseline probe yields a smoke pass count `B`.
 - Gate announced as `≥ B − 1` (one task of noise margin), then **frozen to that absolute number** in the rules so participants aren't chasing a moving target.

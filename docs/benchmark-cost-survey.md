@@ -1,8 +1,8 @@
-# Benchmark & Cost Survey — Harness-Efficiency Competition (GLM 5.2 via OpenRouter)
+# Benchmark & Cost Survey — Harness-Efficiency Competition (historical GLM 5.2 survey)
 
 *Compiled 2026-07-16 from a multi-source, adversarially-verified research run (23 sources, 105 claims extracted, top 25 verified by 3-vote panels). Prices and task counts checked against primary sources on 2026-07-16.*
 
-**Context.** Planned competition: participants modify a vanilla **pi** CLI harness connected to OpenRouter (plugins, skills, agent profiles — anything except pi source) to **minimize inference spend while meeting a fixed performance baseline** (plain GLM 5.2). This doc surveys candidate full benchmarks, their expected cost per run on GLM 5.2 only, and smoke-test strategies.
+**Context.** This is the original GLM 5.2 cost survey. The active competition baseline is now vanilla pi + Kimi K3; GLM 5.2 remains an allowed participant model. Its GLM-specific cost estimates are historical evidence, not a forecast for the Kimi K3 baseline. The active policy is in [implementation-spec.md](./implementation-spec.md) and `competition.toml`.
 
 ---
 

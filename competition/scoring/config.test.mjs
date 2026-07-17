@@ -11,8 +11,10 @@ test("real competition.toml round-trips", () => {
   assert.equal(c.pi.version, "0.80.9");
   assert.equal(c.pi.sha256.length, 64);
   assert.equal(c.benchmark.concurrency, 4);
-  assert.equal(c.models.allowlist.length, 8);
+  assert.equal(c.models.allowlist.length, 9);
   assert.ok(c.models.allowlist.includes("z-ai/glm-5.2"));
+  assert.ok(c.models.allowlist.includes("moonshotai/kimi-k3"));
+  assert.equal(c.models.baseline_model, "moonshotai/kimi-k3");
   assert.equal(c.models.ban_free_variants, true);
   assert.equal(c.smoke.tasks.length, 16);
   assert.equal(c.smoke.cap_usd, 1.5);
