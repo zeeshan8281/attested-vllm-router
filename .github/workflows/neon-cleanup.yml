@@ -1,0 +1,46 @@
+# neon-cleanup.yml — delete the Vercel-managed Neon preview branch on PR close.
+#
+# The Vercel-native Neon integration creates a copy-on-write branch named
+# `preview/<git-branch>` for every preview deployment. Vercel only tears these
+# down when the underlying deployment is removed, which follows Vercel's
+# deployment retention policy (180 days by default) — so branches linger for
+# months after a PR merges. This fires on PR close (merged or not) and deletes
+# the matching Neon branch immediately via Neon's official action.
+#
+# Safe alongside Vercel's own cleanup: if the branch is already gone, the later
+# Vercel webhook is a no-op.
+#
+# Secrets live in a dedicated `neon-cleanup` environment (NOT eval-runner) so
+# the Neon key never shares a trust boundary with the money-spending inference
+# keys (OPENROUTER_MANAGEMENT_KEY) or the contents:write bot token
+# (RESULTS_BOT_TOKEN). Least privilege, per spec §3. Restrict the environment's
+# deployment branches to `main` so a fork PR can never reach these secrets.
+#
+# Requires (in the `neon-cleanup` environment):
+#   - vars.NEON_PROJECT_ID  — Neon Console → Project Settings
+#   - secrets.NEON_API_KEY  — Neon Console → Account Settings → API Keys
+name: neon-cleanup
+
+on:
+  pull_request:
+    types: [closed]
+
+# Serialize per-branch so a rapid close/reopen can't race two deletes.
+concurrency:
+  group: neon-cleanup-${{ github.head_ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  delete-branch:
+    runs-on: ubuntu-latest
+    environment: neon-cleanup         # dedicated, minimal-secret environment (spec §3)
+    steps:
+      - name: Delete Neon preview branch
+        uses: neondatabase/delete-branch-action@v3
+        with:
+          project_id: ${{ vars.NEON_PROJECT_ID }}
+          branch: preview/${{ github.head_ref }}
+          api_key: ${{ secrets.NEON_API_KEY }}

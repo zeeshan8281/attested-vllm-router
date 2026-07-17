@@ -149,3 +149,5 @@ t.json
 arena/hidden/
 .agents/skills/
 .claude/worktrees/
+.vercel
+.env*
