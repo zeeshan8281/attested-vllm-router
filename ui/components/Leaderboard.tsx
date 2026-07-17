@@ -42,7 +42,7 @@ export default function Leaderboard({ rows }: { rows: LeaderRow[] }) {
                 className={clickable ? "link" : ""}
                 onClick={() => e.run_id && router.push(`/run/${encodeURIComponent(e.run_id)}`)}
               >
-                <td><span className={`rank${pos === 1 ? " rank--1" : ""}`}>{pos}</span></td>
+                <td><span className={`rank${pos <= 3 ? ` rank--${pos}` : ""}`}>{pos}</span></td>
                 <td>
                   <span className="user-cell">
                     <img className="user-cell__avatar" src={githubAvatar(e.participant)} alt="" loading="lazy" />
