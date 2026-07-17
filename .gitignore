@@ -147,3 +147,4 @@ Dockerfile.keep
 mine.json
 t.json
 arena/hidden/
+.claude/worktrees/
