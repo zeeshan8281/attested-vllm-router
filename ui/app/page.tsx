@@ -7,6 +7,7 @@ export const dynamic = "force-dynamic";
 
 export default async function Home() {
   const lb = await fetchLeaderboard();
+  const best = lb?.ranked[0]; // ranked = cheapest-qualifying first
 
   return (
     <div className="wrap">
