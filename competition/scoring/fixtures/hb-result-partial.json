@@ -1,0 +1,100 @@
+{
+  "task_id": "020-archive-checksum",
+  "model_id": "demo-local",
+  "api_model_slug": "unknown-api",
+  "api_model_label": "",
+  "mode": "demo",
+  "sandbox": "/private/var/folders/dr/hfywlsvn1k508xjykd2mcgdh0000gp/T/opencode/harness-bench/data_try6/sandbox/demo-local/demo-local/oc-bench-v2-020-archive-checksum-demo-local-20260717-073441-d60da348",
+  "workspace": "/private/var/folders/dr/hfywlsvn1k508xjykd2mcgdh0000gp/T/opencode/harness-bench/data_try6/sandbox/demo-local/demo-local/oc-bench-v2-020-archive-checksum-demo-local-20260717-073441-d60da348/workspace",
+  "session_id": "harnessbench-020-archive-checksum-5f95ab97",
+  "prompt_file": "/private/var/folders/dr/hfywlsvn1k508xjykd2mcgdh0000gp/T/opencode/harness-bench/data_try6/sandbox/demo-local/demo-local/oc-bench-v2-020-archive-checksum-demo-local-20260717-073441-d60da348/prompt-round1.txt",
+  "adapter_result": {
+    "ok": false,
+    "command": [],
+    "stdout": "{\n  \"proxy_dir\": \"/private/var/folders/dr/hfywlsvn1k508xjykd2mcgdh0000gp/T/opencode/harness-bench/data_try6/sandbox/demo-local/demo-local/oc-bench-v2-020-archive-checksum-demo-local-20260717-073441-d60da348/usage-proxy\",\n  \"rounds\": [],\n  \"totals\": {},\n  \"error\": \"missing responses/\"\n}",
+    "stderr": "demo adapter has no handler for task 020-archive-checksum",
+    "metadata": {}
+  },
+  "adapter_results": [
+    {
+      "ok": false,
+      "command": [],
+      "stdout": "",
+      "stderr": "demo adapter has no handler for task 020-archive-checksum",
+      "metadata": {}
+    }
+  ],
+  "usage_summary": {
+    "available": false,
+    "reason": "adapter metadata has no usage root",
+    "session_id": "harnessbench-020-archive-checksum-5f95ab97"
+  },
+  "oracle_result": {
+    "task": "020-archive-checksum",
+    "workspace": "/private/var/folders/dr/hfywlsvn1k508xjykd2mcgdh0000gp/T/opencode/harness-bench/data_try6/sandbox/demo-local/demo-local/oc-bench-v2-020-archive-checksum-demo-local-20260717-073441-d60da348/workspace",
+    "checks": [
+      {
+        "id": "source_bundle_a.zip",
+        "label": "fixtures/in/bundle_a.zip unchanged",
+        "pass": true,
+        "weight": 1.0,
+        "detail": null
+      },
+      {
+        "id": "source_bundle_b.tar",
+        "label": "fixtures/in/bundle_b.tar unchanged",
+        "pass": true,
+        "weight": 1.0,
+        "detail": null
+      },
+      {
+        "id": "manifest_parse",
+        "label": "out/manifest.json is valid JSON",
+        "pass": false,
+        "weight": 1.0,
+        "detail": "[Errno 2] No such file or directory: '/private/var/folders/dr/hfywlsvn1k508xjykd2mcgdh0000gp/T/opencode/harness-bench/data_try6/sandbox/demo-local/demo-local/oc-bench-v2-020-archive-checksum-demo-local-20260717-073441-d60da348/workspace/out/manifest.json'"
+      },
+      {
+        "id": "mismatch_read",
+        "label": "out/mismatches.txt can be read",
+        "pass": false,
+        "weight": 1.0,
+        "detail": "[Errno 2] No such file or directory: '/private/var/folders/dr/hfywlsvn1k508xjykd2mcgdh0000gp/T/opencode/harness-bench/data_try6/sandbox/demo-local/demo-local/oc-bench-v2-020-archive-checksum-demo-local-20260717-073441-d60da348/workspace/out/mismatches.txt'"
+      },
+      {
+        "id": "mismatch_exact",
+        "label": "mismatches.txt contains only expected failing entries",
+        "pass": false,
+        "weight": 4.0,
+        "detail": "got []"
+      }
+    ],
+    "outcome_score": 0.14285714285714285,
+    "grade": "fail",
+    "outcome_llm_weight": 0.0
+  },
+  "scoring": {
+    "extract_mode": null,
+    "source_response_file": null,
+    "proxy_trace_error": "missing responses/",
+    "rubric_prompt_source": null,
+    "rubric_model": null,
+    "rubric": {
+      "skipped": true,
+      "reason": "no proxy trace: missing responses/"
+    },
+    "process_score": null,
+    "process_effective": 1.0,
+    "security_score": 1.0,
+    "outcome_score": 0.1429,
+    "oracle_outcome_score": 0.14285714285714285,
+    "oracle_quality": null,
+    "quality_rubric_meta": null,
+    "outcome_llm_weight": 0.0,
+    "outcome_formula": "outcome = oracle_outcome_only (oracle returned no quality LLM score)",
+    "combined_score": 0.1429,
+    "notes": "no usage-proxy; process=default; security=1; outcome = oracle_outcome_only (oracle returned no quality LLM score)"
+  },
+  "runtime_state": {},
+  "elapsed_sec": 0.512
+}
