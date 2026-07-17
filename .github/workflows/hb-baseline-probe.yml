@@ -98,12 +98,25 @@ jobs:
           PI_SHA="$(node -e "import('./competition/scoring/config.mjs').then(m=>{const c=m.loadConfig();process.stdout.write(c.pi.sha256)})")"
           HB_SHA="$(node -e "import('./competition/scoring/config.mjs').then(m=>{const c=m.loadConfig();process.stdout.write(c.harness_bench.sha256)})")"
           TAG="arena-hb-run:${HB_SHA:0:12}"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+
+          # The image build (FROM python:3.12-slim + apt/nodesource/pip) needs build-time
+          # egress the locked-down eval box's host daemon does not have. The tag is keyed by
+          # the vendored HB checksum ([harness_bench].sha256), so a cached image built from the
+          # SAME pinned tarball is byte-for-byte the artifact this step would produce. Reuse it
+          # if a maintainer has pre-built + cached it on the box (docker save/load), matching how
+          # TB relies on pre-warmed host-daemon image layers. Set HB_FORCE_IMAGE_BUILD=1 to force
+          # a fresh build (only works where the daemon can reach the build hosts).
+          if [ "${HB_FORCE_IMAGE_BUILD:-0}" != "1" ] && docker image inspect "$TAG" >/dev/null 2>&1; then
+            echo "Reusing pre-cached image $TAG (skipping build)."
+            exit 0
+          fi
+
           docker build \
             -f infra/runner/harness-bench.Dockerfile \
             --build-arg PI_VENDOR_SHA256="$PI_SHA" \
             --build-arg HB_VENDOR_SHA256="$HB_SHA" \
             -t "$TAG" .
-          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
 
       # No --model: runner.mjs reads models.baseline_model from the trusted competition.toml
       # (z-ai/glm-5.2). No submission path, so this is vanilla pi. ARENA_ACTIVE_BENCHMARK
