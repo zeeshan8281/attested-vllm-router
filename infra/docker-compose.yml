@@ -1,10 +1,12 @@
 # docker-compose.yml — AutoRouter Arena v2 eval box (impl-spec §6.3 / §6.4)
 #
-# Two services on one bare-metal box (Hetzner AX52-class, 16 cores / 64 GB / NVMe):
+# Three services on one bare-metal box (16 cores / 64 GB / NVMe):
 #   - runner : GitHub Actions self-hosted runner (label `eval`). smoke.yml /
 #              full-run.yml jobs land here. It drives Harbor, which spins up the
 #              per-task containers.
-#   - squid  : the ONLY egress path (§6.4). Straddles the internal + egress nets.
+#   - squid  : the task-only egress proxy (§6.4). Straddles the task + egress nets.
+#   - runner-squid : the runner-only GitHub control-plane proxy. It has a separate
+#                    allowlist so GitHub artifact storage is never reachable by tasks.
 #
 # Network topology (§6.4 / D18) — this is the load-bearing security property:
 #   - `internal` network is `internal: true`  → NO route off-box. Task
@@ -14,12 +16,12 @@
 #     http://squid:3128) AND on `egress` (a normal bridge with a route out).
 #     squid is the sole bridge between the two, and it only forwards allowlisted
 #     CONNECT hosts. Everything else fails closed.
-#   - The runner ALSO sits on `internal` only (SEC C2c). It holds
+#   - The runner sits on a separate `runner-internal` network (SEC C2c). It holds
 #     OPENROUTER_MANAGEMENT_KEY (key-minting) + RESULTS_BOT_TOKEN and runs
 #     runner.mjs from the PR merge ref, so it is attacker-influenced. If it had
 #     an unrestricted bridge it could exfiltrate those secrets to any host,
 #     bypassing the entire squid allowlist. Instead it egresses ONLY through
-#     squid via HTTPS_PROXY/HTTP_PROXY=http://squid:3128 (github.com is on the
+#     runner-squid via HTTPS_PROXY/HTTP_PROXY=http://runner-squid:3128 (GitHub is on the
 #     allowlist so job polling/log streaming still works), and has no direct
 #     default route out.
 #   - DEFENSE IN DEPTH: the network lockdown is a backstop, not the primary
@@ -33,8 +35,8 @@
 # Those containers are NOT declared here. Harbor MUST attach them to the
 # `internal` network and inject HTTPS_PROXY/HTTP_PROXY=http://squid:3128 +
 # NO_PROXY per §6.2. The network is created here (external-referenceable name
-# below) so Harbor can join it. This compose file only stands up the two
-# long-lived services + the two networks.
+# below) so Harbor can join it. This compose file only stands up the three
+# long-lived services + the three networks.
 
 services:
   # ------------------------------------------------------------------ squid
@@ -51,6 +53,23 @@ services:
       - internal   # task containers reach squid here (no route out on this net)
       - egress     # squid's own path to the allowlisted upstreams
     # squid never needs to initiate anything except to upstreams via egress.
+    healthcheck:
+      test: ["CMD", "sh", "-c", "squid -k check || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
+  # ------------------------------------------------------------------ runner
+  runner-squid:
+    image: ubuntu/squid:latest
+    container_name: arena-runner-squid
+    restart: unless-stopped
+    volumes:
+      - ./squid/runner-squid.conf:/etc/squid/squid.conf:ro
+      - /var/log/arena-runner-squid:/var/log/squid
+    networks:
+      - runner-internal
+      - egress
     healthcheck:
       test: ["CMD", "sh", "-c", "squid -k check || exit 1"]
       interval: 30s
@@ -85,25 +104,28 @@ services:
       DISABLE_AUTO_UPDATE: "true"
       # --- Egress lockdown (SEC C2c) ---------------------------------------
       # The runner sits on the internal-only network with NO direct route out;
-      # its SOLE path off-box is squid. Point every standard proxy var at squid
+      # its SOLE path off-box is runner-squid. Point every standard proxy var at it
       # so the GH Actions agent (registration, job polling, log streaming, git,
-      # tool downloads) and runner.mjs all tunnel through the allowlist. squid
+      # tool downloads) and runner.mjs all tunnel through the allowlist. The proxy
       # resolves upstream DNS on the egress side, so the runner needs no direct
-      # DNS either. github.com is allowlisted (squid.conf), so polling works.
+      # DNS either. Required GitHub hosts are allowlisted in runner-squid.conf.
       # A harness that clears these vars gets nothing — no proxy + no route =
       # fail closed, exactly like the task containers.
-      HTTP_PROXY: "http://squid:3128"
-      HTTPS_PROXY: "http://squid:3128"
-      http_proxy: "http://squid:3128"
-      https_proxy: "http://squid:3128"
-      # Never proxy on-box/loopback traffic (Docker socket peers, squid itself).
-      NO_PROXY: "localhost,127.0.0.1,squid,::1"
-      no_proxy: "localhost,127.0.0.1,squid,::1"
+      HTTP_PROXY: "http://runner-squid:3128"
+      HTTPS_PROXY: "http://runner-squid:3128"
+      http_proxy: "http://runner-squid:3128"
+      https_proxy: "http://runner-squid:3128"
+      # Never proxy on-box/loopback traffic (Docker socket peers, proxy itself).
+      NO_PROXY: "localhost,127.0.0.1,runner-squid,::1"
+      no_proxy: "localhost,127.0.0.1,runner-squid,::1"
       # Harbor's patched compose templates (infra/runner/compose-templates/)
       # attach every task container to this external network and forward the
-      # proxy vars above into it — the "Harbor MUST attach them" note below is
-      # implemented there, not by harbor upstream.
+      # task-specific proxy vars below into it. They intentionally do not inherit
+      # the runner's broader GitHub control-plane proxy.
       HARBOR_TASK_NETWORK: arena-internal
+      HARBOR_TASK_HTTP_PROXY: "http://squid:3128"
+      HARBOR_TASK_HTTPS_PROXY: "http://squid:3128"
+      HARBOR_TASK_NO_PROXY: "localhost,127.0.0.1,squid,::1"
     volumes:
       # Harbor (run by the workflow) needs the Docker API to create task
       # containers. Mounting the socket makes those containers siblings on this
@@ -114,13 +136,13 @@ services:
       # pre-pull script (runner-setup.md) warms the 89 pinned images once.
       - runner-work:/actions-runner/_work
     networks:
-      # SEC C2c: internal-only. The runner egresses solely via squid (see the
+      # SEC C2c: internal-only. The runner egresses solely via runner-squid (see the
       # HTTP(S)_PROXY env above); it has NO direct bridge to the internet, so a
       # compromised runner cannot exfiltrate OPENROUTER_MANAGEMENT_KEY /
       # RESULTS_BOT_TOKEN off the allowlist.
-      - internal
+      - runner-internal
     depends_on:
-      - squid
+      - runner-squid
 
 networks:
   # Internal-only: NO route out. `internal: true` tells Docker not to attach a
@@ -128,6 +150,12 @@ networks:
   # talking to a dual-homed peer (squid). This is the §6.4 fail-closed core.
   internal:
     name: arena-internal
+    internal: true
+  # Separate internal-only network for the runner and its control-plane proxy.
+  # Task containers never join this network, so its GitHub artifact allowlist
+  # cannot become a task-container egress channel.
+  runner-internal:
+    name: arena-runner-internal
     internal: true
   # Normal bridge with outbound route. ONLY squid (egress side) lives here — it
   # is the sole bridge between `internal` and the internet. Neither the runner

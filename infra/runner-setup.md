@@ -32,8 +32,8 @@ deliberately unnecessary under this topology.
 
 ## 3. GitHub Actions self-hosted runner
 
-The runner and squid come up together via `docker compose` (see
-`docker-compose.yml`). It is registered **to the repo**, not the org.
+The runner and two scoped Squid proxies come up together via `docker compose`
+(see `docker-compose.yml`). It is registered **to the repo**, not the org.
 
 ### 3a. Runner image (build first)
 
@@ -46,8 +46,9 @@ The runner runs `arena-eval-runner` (see `infra/runner/Dockerfile`):
    `/tests` sends verifier files to `/tests/tests/…` and every task fails.
 2. **Compose-template swap** — harbor's task-container compose templates are
    replaced with `infra/runner/compose-templates/*`, which attach every task
-   container to the external `arena-internal` network and forward
-   `HTTP(S)_PROXY`/`NO_PROXY` from the harbor process env. This is what
+   container to the external `arena-internal` network and inject the dedicated
+   `HARBOR_TASK_*` proxy settings. They deliberately do not inherit the runner's
+   GitHub control-plane proxy. This is what
    implements the "Harbor MUST attach task containers to `internal`" invariant
    (§6.4) — harbor upstream has no flag for it.
 
@@ -79,7 +80,8 @@ Bring-up:
 # log directory must therefore be owned by that image user before first start.
 PROXY_UID="$(docker run --rm --entrypoint sh ubuntu/squid:latest -c 'id -u proxy')"
 PROXY_GID="$(docker run --rm --entrypoint sh ubuntu/squid:latest -c 'id -g proxy')"
-sudo install -d -o "$PROXY_UID" -g "$PROXY_GID" -m 0750 /var/log/arena-squid
+sudo install -d -o "$PROXY_UID" -g "$PROXY_GID" -m 0750 \
+  /var/log/arena-squid /var/log/arena-runner-squid
 
 export GH_REPO_URL="https://github.com/<org>/<repo>"
 export GH_RUNNER_TOKEN="<short-lived registration token>"   # Settings → Actions → Runners → New
@@ -112,6 +114,26 @@ sudo systemctl enable --now harness-arena-runner
 
 Confirm the runner shows up under Settings → Actions → Runners with the `eval`
 label and is idle.
+
+### 3c. Updating the proxy topology
+
+Changes to the Harbor compose templates are baked into `arena-eval-runner:v1`.
+After merging a proxy-topology update, refresh the checkout on the evaluation
+box, rebuild that image, create both proxy log directories, then restart the
+supervisor. The supervisor starts both proxies and waits for their health checks
+before registering a new ephemeral runner.
+
+```bash
+cd /opt/harness-arena
+git pull --ff-only origin main
+docker build -f infra/runner/Dockerfile -t arena-eval-runner:v1 .
+PROXY_UID="$(docker run --rm --entrypoint sh ubuntu/squid:latest -c 'id -u proxy')"
+PROXY_GID="$(docker run --rm --entrypoint sh ubuntu/squid:latest -c 'id -g proxy')"
+sudo install -d -o "$PROXY_UID" -g "$PROXY_GID" -m 0750 \
+  /var/log/arena-squid /var/log/arena-runner-squid
+sudo install -D -m 0755 infra/runner/runner-supervisor.sh /usr/local/sbin/harness-arena-runner-supervisor
+sudo systemctl restart harness-arena-runner
+```
 
 ## 4. Persistent Docker image cache + pre-pull of the 89 pinned images
 
@@ -158,16 +180,24 @@ install script only runs `npm install -g /installed-agent/pi.tgz` (whose deps
 come from `registry.npmjs.org`) and the nvm/nodejs.org allowlist entries can be
 removed. Track this with the `image_tag` bump procedure below.
 
-## 5. squid proxy
+## 5. Scoped Squid proxies
 
-squid comes up as part of `docker compose up -d` (§3). It is the sole egress
-path off the internal-only task network (§6.4).
+Two separate proxies come up as part of `docker compose up -d` (§3):
+
+- `arena-squid` is the sole egress path off the internal-only **task** network
+  (§6.4). Its allowlist stays limited to inference and task setup.
+- `arena-runner-squid` is reachable only from the runner's separate internal
+  network. It permits the GitHub Actions endpoints required for release assets,
+  log upload, and artifact storage; tasks cannot reach it.
 
 - Config: `infra/squid/squid.conf` (CONNECT-hostname allowlist; seed list per
   §6.4, WP7 finalizes it via a log-only run over all 89 tasks).
-- Verify config before/after edits: `docker exec arena-squid squid -k parse`.
+- Verify config before/after edits:
+  `docker exec arena-squid squid -k parse` and
+  `docker exec arena-runner-squid squid -k parse`.
 - Reload after an allowlist change (no restart needed):
-  `docker exec arena-squid squid -k reconfigure`.
+  `docker exec arena-squid squid -k reconfigure` or
+  `docker exec arena-runner-squid squid -k reconfigure`.
 - Sanity check the fail-closed default from inside the internal network:
   an allowlisted host (`openrouter.ai:443`) should CONNECT; a non-listed host
   (`api.anthropic.com:443`, `example.com:443`) should be denied.
@@ -175,12 +205,13 @@ path off the internal-only task network (§6.4).
 ### Proxy-log retention — 90 days (§6.4)
 
 Access logs are archived per run for incident forensics and retained **90 days**
-on the box. Logs land on the host bind-mount `/var/log/arena-squid` (mounted
-into squid at `/var/log/squid`). Enforce retention with host logrotate:
+on the box. Task and runner-proxy logs land on the host bind-mounts
+`/var/log/arena-squid` and `/var/log/arena-runner-squid`. Enforce retention
+with host logrotate:
 
 ```
 # /etc/logrotate.d/arena-squid
-/var/log/arena-squid/access.log {
+/var/log/arena-squid/access.log /var/log/arena-runner-squid/access.log {
     daily
     rotate 90
     compress
@@ -202,16 +233,17 @@ The security property is topological, not enforced by a firewall:
 - Task containers run on an **internal-only Docker network**
   (`internal: true`) that has **no route out**. Their only reachable off-box
   peer is squid (the dual-homed proxy).
-- **The runner itself is on the same internal-only network (SEC C2c).** It is
+- **The runner itself is on a separate internal-only network (SEC C2c).** It is
   NOT on the egress bridge. It holds the key-minting `OPENROUTER_MANAGEMENT_KEY`
   and `RESULTS_BOT_TOKEN` and runs `runner.mjs` from the PR merge ref, so it is
   attacker-influenced; giving it an unrestricted bridge would let a compromised
   runner exfiltrate those secrets to any host and bypass the squid allowlist
-  entirely. Instead it egresses ONLY through squid via
-  `HTTP(S)_PROXY=http://squid:3128` (set in `docker-compose.yml`), with
-  `NO_PROXY` covering loopback/squid/the Docker socket. github.com and the
-  Actions control-plane hosts are allowlisted (see `squid.conf`), so
-  registration, job polling, and log streaming still work.
+  entirely. Instead it egresses ONLY through `runner-squid` via
+  `HTTP(S)_PROXY=http://runner-squid:3128` (set in `docker-compose.yml`), with
+  `NO_PROXY` covering loopback/the proxy/the Docker socket. GitHub Actions
+  control-plane, release-asset, and result-storage hosts are allowlisted only
+  there (see `runner-squid.conf`), so registration, job polling, and log
+  streaming work without widening task egress.
 - squid forwards **only** allowlisted CONNECT hosts and denies everything else
   (`http_access deny all`).
 - Therefore a harness that **ignores the proxy env vars gets no connectivity at
