@@ -432,3 +432,10 @@ table.board .num, table.board th.num { text-align: right; font-family: var(--fon
 table.board tbody tr.leader { background: color-mix(in srgb, #d4a017 8%, transparent); }
 table.board tbody tr.leader:hover { background: color-mix(in srgb, #d4a017 14%, transparent); }
 table.board tbody tr.leader td:first-child { box-shadow: inset 3px 0 0 #d4a017; }
+
+/* Analytics — hardest-tasks digest */
+.hardest { margin: 0 0 28px; }
+.hardest__title { font-family: var(--font-heading); font-size: 16px; margin-bottom: 12px; }
+.hardest__list { list-style: decimal inside; margin: 0; padding: 0; display: grid; gap: 8px; }
+.hardest__list li { display: flex; align-items: baseline; gap: 10px; font-family: var(--font-mono); font-size: 13px; }
+.hardest__rate { margin-left: auto; color: var(--color-muted-foreground); font-size: 12px; }
