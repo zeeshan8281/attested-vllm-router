@@ -7,6 +7,8 @@ import { githubUrl, githubAvatar, usd, type LeaderRow } from "@/lib/arena";
 export default function BelowBar({ rows, bar }: { rows: LeaderRow[]; bar: number }) {
   const router = useRouter();
   if (!rows.length) return null;
+  // closest to the bar first; ties broken by cheaper run
+  const sorted = [...rows].sort((a, b) => b.pass - a.pass || a.cost_usd - b.cost_usd);
 
   return (
     <div className="board-card" style={{ marginTop: 24 }}>
@@ -26,7 +28,7 @@ export default function BelowBar({ rows, bar }: { rows: LeaderRow[]; bar: number
           </tr>
         </thead>
         <tbody>
-          {rows.map((e) => {
+          {sorted.map((e) => {
             const clickable = Boolean(e.run_id);
             return (
               <tr
