@@ -355,6 +355,8 @@ table.board .num, table.board th.num { text-align: right; font-family: var(--fon
 .frontier { width: 100%; height: auto; display: block; border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--card); padding: 4px; }
 .fr-axis { font-size: 10px; fill: var(--muted-foreground); font-family: var(--font-mono); }
 .fr-label { font-size: 11px; fill: var(--muted-foreground); }
+.fr-grid { stroke: var(--border); stroke-width: 1; opacity: 0.5; }
+.fr-axisline { stroke: var(--muted-foreground); stroke-width: 1.5; }
 .frontier circle:hover { opacity: 1; r: 7; }
 
 /* ── task × submission heatmap ── */
