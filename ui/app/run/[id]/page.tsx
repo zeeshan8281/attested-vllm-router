@@ -55,6 +55,10 @@ function SubmissionDetail({ run, harness }: { run: RunResult; harness: import("@
       </p>
 
       <h3>Per-task result</h3>
+      <div className="runsum">
+        <div className="runsum__bar"><span style={{ width: `${pct}%` }} /></div>
+        <span className="runsum__label"><b>{passed}</b> / {total} tasks passed · {pct}%</span>
+      </div>
       <TaskBar tasks={tasks} />
 
       <h3 style={{ marginTop: 28 }}>Where the compute went</h3>
