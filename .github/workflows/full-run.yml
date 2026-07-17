@@ -92,9 +92,10 @@ jobs:
 
   full:
     needs: gate
-    # runner.mjs enforces a 27-minute Harbor deadline and performs key/container
-    # cleanup. Keep five minutes for ledger reads, evidence, and emergency failure.
-    timeout-minutes: 35
+    # runner.mjs enforces the wall_timeout_seconds Harbor deadline (currently 60
+    # minutes) and performs key/container cleanup. Keep headroom above that for
+    # ledger reads, evidence, and emergency failure.
+    timeout-minutes: 70
     # Repo-variable toggle, same as smoke.yml: default GitHub-hosted (interim,
     # maintainer-approved, no egress lockdown); set EVAL_RUNS_ON to
     # ["self-hosted","eval"] when the box registers (spec §6.3/D9).

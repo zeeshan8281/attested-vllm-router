@@ -38,9 +38,10 @@ permissions:
 jobs:
   baseline:
     if: inputs.confirm == true
-    # runner.mjs stops Harbor at 27 minutes and tears down the capped key. This
-    # outer limit is emergency headroom for ledger reads and artifact upload.
-    timeout-minutes: 35
+    # runner.mjs stops Harbor at the wall_timeout_seconds deadline (currently 60
+    # minutes) and tears down the capped key. This outer limit is emergency
+    # headroom above that for ledger reads and artifact upload.
+    timeout-minutes: 70
     # Calibration has management-key access, so it must not fall back to a
     # GitHub-hosted runner.  The self-hosted runner is the only permitted target.
     runs-on: [self-hosted, eval]

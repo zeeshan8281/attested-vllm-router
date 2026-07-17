@@ -158,8 +158,8 @@ export function assertRankedProtocol(config) {
   if (config?.full?.concurrency !== 32) throw new Error("full.concurrency must be 32");
   if (config?.full?.agent_timeout_multiplier !== 0.6) throw new Error("full.agent_timeout_multiplier must be 0.6");
   const wall = Number(config?.full?.wall_timeout_seconds);
-  if (!Number.isFinite(wall) || wall <= 0 || wall >= 1800) {
-    throw new Error("full.wall_timeout_seconds must be positive and below the 30-minute workflow limit");
+  if (!Number.isFinite(wall) || wall <= 0 || wall > 3600) {
+    throw new Error("full.wall_timeout_seconds must be positive and at most 3600s (the workflow timeout-minutes must exceed it)");
   }
   return true;
 }

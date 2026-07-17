@@ -62,9 +62,11 @@ runs_per_pr_per_day = 1
 org_concurrency = 1
 concurrency = 32
 agent_timeout_multiplier = 0.6
-# Stop Harbor at 27 minutes, reserving roughly three minutes for workflow setup,
-# key teardown, and evidence writing inside the sub-30-minute target.
-wall_timeout_seconds = 1620
+# Temporarily raised to 60 minutes (from 1620s/27min) so a full 32-task run can
+# complete end-to-end; at concurrency 32 the run was voiding on the wall before
+# any task finished. Revisit once concurrency is lowered / task images are
+# pre-baked. Workflow timeout-minutes (baseline-probe, full-run) bumped to match.
+wall_timeout_seconds = 3600
 
 # Harness-Bench (Qihoo360 github.com/Qihoo360/harness-bench) — second benchmark, inactive
 # until [benchmark].active = "harness_bench". See docs/harness-bench-integration.md.

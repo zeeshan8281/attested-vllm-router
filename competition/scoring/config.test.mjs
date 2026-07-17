@@ -19,7 +19,7 @@ test("real competition.toml round-trips", () => {
   ]);
   assert.equal(c.full.concurrency, 32);
   assert.equal(c.full.agent_timeout_multiplier, 0.6);
-  assert.equal(c.full.wall_timeout_seconds, 1620);
+  assert.equal(c.full.wall_timeout_seconds, 3600);
   assert.equal(c.models.allowlist.length, 8);
   assert.ok(c.models.allowlist.includes("z-ai/glm-5.2"));
   assert.ok(!c.models.allowlist.includes("moonshotai/kimi-k3"));
