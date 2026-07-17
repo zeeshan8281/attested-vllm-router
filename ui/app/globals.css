@@ -352,11 +352,11 @@ table.board .num, table.board th.num { text-align: right; font-family: var(--fon
 .fr-wrap { margin: 8px 0 28px; }
 .fr-head { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; margin-bottom: 6px; }
 .fr-head h2 { margin: 0; font-family: var(--font-heading); font-size: 18px; }
-.frontier { width: 100%; height: auto; display: block; border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--card); padding: 4px; }
-.fr-axis { font-size: 10px; fill: var(--muted-foreground); font-family: var(--font-mono); }
-.fr-label { font-size: 11px; fill: var(--muted-foreground); }
-.fr-grid { stroke: color-mix(in srgb, var(--muted-foreground) 22%, transparent); stroke-width: 1; }
-.fr-axisline { stroke: var(--foreground); stroke-width: 1.5; }
+.frontier { width: 100%; height: auto; display: block; border: 1px solid var(--color-border); border-radius: var(--radius-lg); background: var(--color-card); padding: 4px; }
+.fr-axis { font-size: 10px; fill: var(--color-muted-foreground); font-family: var(--font-mono); }
+.fr-label { font-size: 11px; fill: var(--color-muted-foreground); }
+.fr-grid { stroke: color-mix(in srgb, var(--color-muted-foreground) 28%, transparent); stroke-width: 1; }
+.fr-axisline { stroke: var(--color-foreground); stroke-width: 1.5; }
 .frontier circle:hover { opacity: 1; r: 7; }
 
 /* ── task × submission heatmap ── */
