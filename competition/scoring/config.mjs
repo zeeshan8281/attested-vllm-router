@@ -155,7 +155,7 @@ export function assertRankedProtocol(config) {
   }
   const unknownCanary = canary.filter((task) => !ranked.has(task));
   if (unknownCanary.length) throw new Error(`full.canary_tasks must be ranked tasks: ${unknownCanary.join(", ")}`);
-  if (config?.full?.concurrency !== 32) throw new Error("full.concurrency must be 32");
+  if (config?.full?.concurrency !== 16) throw new Error("full.concurrency must be 16");
   if (config?.full?.agent_timeout_multiplier !== 0.6) throw new Error("full.agent_timeout_multiplier must be 0.6");
   const wall = Number(config?.full?.wall_timeout_seconds);
   if (!Number.isFinite(wall) || wall <= 0 || wall > 3600) {

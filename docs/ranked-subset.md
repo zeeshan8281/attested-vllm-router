@@ -8,7 +8,12 @@ difficulty coverage.
 ## Frozen protocol
 
 - One trial over 32 public tasks.
-- Harbor concurrency: 32 (one slot per ranked task).
+- Harbor concurrency: 16 (one slot per eval-host vCPU). Profiling the 32-slot
+  baseline showed CPU saturated at ~2.2x core count from concurrent container
+  startup/install churn plus a QEMU task VM, while RAM and disk never bound and
+  the agents themselves stayed API-latency-bound. Matching slots to the 16 vCPUs
+  removes the oversubscription; the tasks queue through the 16 slots rather than
+  all starting at once.
 - Agent-timeout multiplier: 0.6. The selected tasks therefore receive 6–18
   minute agent budgets instead of their original 10–30 minute budgets.
 - Harbor wall timeout: 27 minutes, reserving roughly three minutes for workflow

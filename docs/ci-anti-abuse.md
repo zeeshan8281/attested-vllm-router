@@ -27,7 +27,7 @@ Key exfiltration is thereby neutered as a spend attack: a leaked key is capped a
 | Cap | Amount | Notes |
 |---|---|---|
 | Smoke run | **$1.50** | per run (median-of-3 trials share one key) |
-| Ranked run (32 tasks) | **$10** | concurrency 32; 27-minute Harbor cutoff |
+| Ranked run (32 tasks) | **$10** | concurrency 16; 27-minute Harbor cutoff |
 | Per-author monthly budget | **$30** | tracked from the key ledger; exceeded → smoke-only until next month |
 
 **Calibration caveat:** the historical GLM 5.2 estimate ($3–8 per smoke trial and ~$60 cached per full run) must be validated or recalibrated by the baseline probe before internal use. The caps are deliberately tight: the competition rewards cheap harnesses, and CI should not fund expensive ones. Consequences to accept explicitly:

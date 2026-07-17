@@ -147,10 +147,10 @@ jobs:
       # no-op on the eval box, where the runner image bakes all of this in.
       - uses: ./.github/actions/setup-eval
 
-      # Mint $10 key → harbor 1×32 at concurrency 32 → ledger pull → validity assertions →
+      # Mint $10 key → harbor 1×32 at concurrency 16 → ledger pull → validity assertions →
       # results/runs/<run-id>.json (spec §6.1). runner.mjs deletes the key and
       # records void/anomaly flags; exits non-zero on a hard failure.
-      - name: Run ranked benchmark (mint capped key → harbor 32 → ledger → validity)
+      - name: Run ranked benchmark (mint capped key → harbor 16 → ledger → validity)
         env:
           OPENROUTER_MANAGEMENT_KEY: ${{ secrets.OPENROUTER_MANAGEMENT_KEY }}
         run: |

@@ -9,10 +9,13 @@ sequence. One box runs both the smoke gate and the ranked 32-task benchmark.
 - **Class:** Hetzner AX52 or equivalent bare metal.
 - **Specs:** 16 cores / 64 GB RAM / NVMe.
 - **Sizing rationale (§6.3):** ranked tasks request at most 1 CPU / 4 GiB each;
-  Harbor runs concurrency 32 on the 16c/64-GiB host. Observed probes were
-  inference-bound with substantial real CPU/RAM headroom, so the ranked protocol
-  intentionally oversubscribes CPU to start all tasks in one wave. A future Harness-Bench
-  tier (offline Docker tasks, no GPU) runs on the same box with no infra change.
+  Harbor runs concurrency 16 (one slot per vCPU) on the 16c/64-GiB host. An
+  earlier 32-slot probe oversubscribed CPU to ~2.2x core count during the
+  container startup/install wave (plus a QEMU task VM), while RAM and disk stayed
+  well within headroom; agents themselves are inference-bound. Matching slots to
+  vCPUs removes that oversubscription without binding memory. A future
+  Harness-Bench tier (offline Docker tasks, no GPU) runs on the same box with no
+  infra change.
 - **Single point of failure is accepted for v1.** A second box is a scaling
   decision, not a design change — do not build HA plumbing now.
 - **OS:** current Ubuntu LTS.

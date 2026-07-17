@@ -60,7 +60,13 @@ eligibility_bar = -1                    # TBD(probe): frozen absolute pass count
 cap_usd = 10.00
 runs_per_pr_per_day = 1
 org_concurrency = 1
-concurrency = 32
+# 16 = one Harbor slot per eval-host vCPU. Profiling the ranked baseline at 32
+# (baseline-probe run 29590253504) showed CPU saturated at ~2.2x core count from
+# concurrent container startup/install churn + a QEMU task VM, while RAM/disk
+# never bound; agents are API-latency-bound (~1.5% CPU each). Matching slots to
+# vCPUs removes the oversubscription. This is scored protocol: baseline and every
+# entrant run at the same value, so re-run baseline-probe to re-freeze after this.
+concurrency = 16
 agent_timeout_multiplier = 0.6
 # Temporarily raised to 60 minutes (from 1620s/27min) so a full 32-task run can
 # complete end-to-end; at concurrency 32 the run was voiding on the wall before

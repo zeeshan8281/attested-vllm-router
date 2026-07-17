@@ -65,12 +65,21 @@ jobs:
       # and full runs.
       - uses: ./.github/actions/setup-eval
 
+      # Background CPU/load time-series sampler (infra/runner/cpu-sampler.sh).
+      # Captures the full startup-vs-steady-state series to $RUNNER_TEMP so the
+      # probe's CPU story is rigorous, not a hand-caught peak. Cheap (~1 ps every
+      # 5s); avoids `docker stats` (hangs under load on this box).
+      - name: Start CPU sampler
+        run: |
+          set -eu
+          SAMPLE_DIR="$RUNNER_TEMP/cpu-samples" infra/runner/cpu-sampler.sh start
+
       # No --model is passed: runner.mjs reads models.baseline_model from the
       # trusted competition.toml, currently z-ai/glm-5.2.  No submission
       # path is passed, so PI_SUBMISSION_DIR is empty and this is vanilla pi.
       # The selected cap is still enforced server-side by OpenRouter; only this
       # manual baseline path can override the deliberately tight $10 full-run cap.
-      - name: Run ranked baseline (32 tasks, concurrency 32, vanilla pi + GLM 5.2)
+      - name: Run ranked baseline (32 tasks, concurrency 16, vanilla pi + GLM 5.2)
         env:
           OPENROUTER_MANAGEMENT_KEY: ${{ secrets.OPENROUTER_MANAGEMENT_KEY }}
         run: |
@@ -80,6 +89,13 @@ jobs:
             --pr "${{ github.run_id }}" \
             --author _baseline \
             --cap-usd "${{ inputs.cap_usd }}"
+
+      # Stop the sampler even if the run failed/voided, so the series survives.
+      - name: Stop CPU sampler
+        if: always()
+        run: |
+          set -eu
+          SAMPLE_DIR="$RUNNER_TEMP/cpu-samples" infra/runner/cpu-sampler.sh stop || true
 
       # The ranked baseline contains the smoke task outcomes, so this
       # derives BOTH frozen values without paying for a second smoke run.  Fail
@@ -149,5 +165,17 @@ jobs:
           path: |
             results/runs/pr${{ github.run_id }}-baseline-a*.json
             baseline-calibration.json
+          if-no-files-found: warn
+          retention-days: 90
+
+      # The CPU/load time-series for this probe. Separate artifact so it can be
+      # pulled for the concurrency/vCPU right-sizing decision without downloading
+      # the calibration evidence.
+      - name: Upload CPU sampler series
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: baseline-probe-cpu-${{ github.run_id }}
+          path: ${{ runner.temp }}/cpu-samples/
           if-no-files-found: warn
           retention-days: 90
