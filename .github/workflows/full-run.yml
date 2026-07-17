@@ -45,9 +45,30 @@ jobs:
           SHA="${{ github.event.inputs.head_sha }}"
           PR="${{ github.event.inputs.pr }}"
           AUTHOR="${{ github.event.inputs.author }}"
-          ACTUAL_AUTHOR="$(gh api "repos/${{ github.repository }}/pulls/$PR" --jq '.user.login')"
+          PR_DATA="$(gh api "repos/${{ github.repository }}/pulls/$PR")"
+          ACTUAL_AUTHOR="$(jq -r '.user.login' <<<"$PR_DATA")"
+          ACTUAL_SHA="$(jq -r '.head.sha' <<<"$PR_DATA")"
           if [ "$ACTUAL_AUTHOR" != "$AUTHOR" ]; then
             echo "Requested author does not match PR author." >&2
+            exit 1
+          fi
+          if [ "$ACTUAL_SHA" != "$SHA" ]; then
+            echo "Requested revision is not the PR's current head." >&2
+            exit 1
+          fi
+          HAS_SUBMISSION=false
+          HAS_OTHER=false
+          while IFS= read -r FILE; do
+            if [[ "$FILE" == submissions/* ]]; then
+              HAS_SUBMISSION=true
+            else
+              HAS_OTHER=true
+            fi
+          done < <(gh api --paginate \
+            "repos/${{ github.repository }}/pulls/$PR/files?per_page=100" \
+            --jq '.[].filename')
+          if [ "$HAS_SUBMISSION" != true ] || [ "$HAS_OTHER" = true ]; then
+            echo "Full evaluation requires a submission-only PR." >&2
             exit 1
           fi
           JUDGE="$(gh api "repos/${{ github.repository }}/commits/$SHA/check-runs?check_name=harness-judge" \
