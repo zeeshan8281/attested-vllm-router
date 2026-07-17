@@ -60,8 +60,8 @@ eligibility_bar = -1                    # TBD(probe): frozen absolute pass count
 cap_usd = 10.00
 runs_per_pr_per_day = 1
 org_concurrency = 1
-concurrency = 16
-agent_timeout_multiplier = 0.4
+concurrency = 32
+agent_timeout_multiplier = 0.6
 # Stop Harbor at 27 minutes, reserving roughly three minutes for workflow setup,
 # key teardown, and evidence writing inside the sub-30-minute target.
 wall_timeout_seconds = 1620

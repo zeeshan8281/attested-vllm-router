@@ -72,6 +72,16 @@ def test_run_command_shape(tmp_path, monkeypatch):
     assert "/logs/artifacts/pi-output.jsonl" not in run["command"]
 
 
+def test_run_terminates_options_before_hyphen_prefixed_instruction(tmp_path, monkeypatch):
+    monkeypatch.setenv("OPENROUTER_API_KEY", "sk-test")
+    monkeypatch.delenv("PI_AGENT_ECHO", raising=False)
+    a = _agent(tmp_path, model_name="openrouter/z-ai/glm-5.2")
+    env = _Environment()
+    asyncio.run(a.run("- You are given a broken model", env, None))
+    run = env.calls[-1]["command"]
+    assert "-- '- You are given a broken model'" in run
+
+
 def test_echo_mode_needs_no_model_or_key(tmp_path, monkeypatch):
     monkeypatch.delenv("OPENROUTER_API_KEY", raising=False)
     monkeypatch.setenv("PI_AGENT_ECHO", "1")

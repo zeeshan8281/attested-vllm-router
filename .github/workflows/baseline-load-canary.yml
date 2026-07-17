@@ -52,6 +52,7 @@ jobs:
           set -euo pipefail
           node competition/runner.mjs \
             --type baseline \
+            --pr "${{ github.run_id }}" \
             --author _load_canary \
             --task-set ranked-canary \
             --cap-usd "${{ inputs.cap_usd }}"
@@ -62,7 +63,7 @@ jobs:
         with:
           name: baseline-load-canary-${{ github.run_id }}
           path: |
-            results/runs/pr0-baseline-a*.json
-            results/harbor/baseline-pr0-a*/**
+            results/runs/pr${{ github.run_id }}-baseline-a*.json
+            results/harbor/baseline-pr${{ github.run_id }}-a*/**
           if-no-files-found: warn
           retention-days: 30

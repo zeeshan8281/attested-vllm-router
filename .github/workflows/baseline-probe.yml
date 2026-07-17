@@ -19,11 +19,11 @@ on:
         description: "Hard OpenRouter cap for this one calibration key (select before confirming)"
         required: true
         type: choice
-        default: "50"
+        default: "10"
         options:
-          - "25"
-          - "50"
-          - "100"
+          - "5"
+          - "10"
+          - "15"
 
 # Never run two expensive calibration jobs at once.  Do not cancel an already
 # started probe: its result is useful calibration evidence and its OpenRouter key
@@ -69,13 +69,14 @@ jobs:
       # path is passed, so PI_SUBMISSION_DIR is empty and this is vanilla pi.
       # The selected cap is still enforced server-side by OpenRouter; only this
       # manual baseline path can override the deliberately tight $10 full-run cap.
-      - name: Run ranked baseline (32 tasks, concurrency 16, vanilla pi + GLM 5.2)
+      - name: Run ranked baseline (32 tasks, concurrency 32, vanilla pi + GLM 5.2)
         env:
           OPENROUTER_MANAGEMENT_KEY: ${{ secrets.OPENROUTER_MANAGEMENT_KEY }}
         run: |
           set -euo pipefail
           node competition/runner.mjs \
             --type baseline \
+            --pr "${{ github.run_id }}" \
             --author _baseline \
             --cap-usd "${{ inputs.cap_usd }}"
 
@@ -83,6 +84,8 @@ jobs:
       # derives BOTH frozen values without paying for a second smoke run.  Fail
       # closed if Harbor did not report every smoke task or the run was voided.
       - name: Derive proposed frozen thresholds
+        env:
+          BASELINE_PR: ${{ github.run_id }}
         run: |
           set -euo pipefail
           node --input-type=module - <<'NODE'
@@ -91,8 +94,9 @@ jobs:
           import { loadConfig } from "./competition/scoring/config.mjs";
 
           const runsDir = "results/runs";
+          const resultPattern = new RegExp(`^pr${process.env.BASELINE_PR}-baseline-a(\\d+)\\.json$`);
           const attempts = readdirSync(runsDir)
-            .map((name) => ({ name, match: name.match(/^pr0-baseline-a(\d+)\.json$/) }))
+            .map((name) => ({ name, match: name.match(resultPattern) }))
             .filter(({ match }) => match)
             .sort((a, b) => Number(b.match[1]) - Number(a.match[1]));
           if (!attempts.length) throw new Error("Baseline result JSON was not written.");
@@ -142,7 +146,7 @@ jobs:
         with:
           name: baseline-probe-${{ github.run_id }}
           path: |
-            results/runs/pr0-baseline-a*.json
+            results/runs/pr${{ github.run_id }}-baseline-a*.json
             baseline-calibration.json
           if-no-files-found: warn
           retention-days: 90

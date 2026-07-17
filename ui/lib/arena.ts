@@ -5,10 +5,7 @@ import { eq } from "drizzle-orm";
 import { db, hasDb } from "./db/client";
 import { runs as runsTable, type RunRow } from "./db/schema";
 import { computeLeaderboard } from "./leaderboard";
-
-const BASE =
-  process.env.RESULTS_BASE ||
-  "https://raw.githubusercontent.com/mcclurejt/harness-arena/main";
+import { demoLeaderboard, demoRun, demoHarness } from "./demo";
 
 // Frozen after the baseline probe (competition.toml full.eligibility_bar); -1 = unfrozen.
 const eligibilityBar = () => Number(process.env.ELIGIBILITY_BAR ?? -1);
@@ -64,12 +61,8 @@ export interface HarnessBundle {
 }
 
 export async function fetchHarness(author: string): Promise<HarnessBundle | null> {
-  try {
-    const r = await fetch(`${BASE}/harness/${author}.json`, { cache: "no-store" });
-    return r.ok ? ((await r.json()) as HarnessBundle) : null;
-  } catch {
-    return null;
-  }
+  // TODO(db): read submission files from the DB/repo once wired; demo bundle for now.
+  return demoHarness(author);
 }
 
 export interface RunResult {
@@ -113,12 +106,7 @@ export async function fetchLeaderboard(): Promise<Leaderboard | null> {
       return null;
     }
   }
-  try {
-    const r = await fetch(`${BASE}/results/leaderboard.json`, { cache: "no-store" });
-    return r.ok ? ((await r.json()) as Leaderboard) : null;
-  } catch {
-    return null;
-  }
+  return demoLeaderboard();
 }
 
 export async function fetchRun(id: string): Promise<RunResult | null> {
@@ -130,10 +118,5 @@ export async function fetchRun(id: string): Promise<RunResult | null> {
       return null;
     }
   }
-  try {
-    const r = await fetch(`${BASE}/results/runs/${id}.json`, { cache: "no-store" });
-    return r.ok ? ((await r.json()) as RunResult) : null;
-  } catch {
-    return null;
-  }
+  return demoRun(id);
 }

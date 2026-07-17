@@ -36,7 +36,7 @@ numbers in the separately reviewed PR described below.
 
 The selected cap is enforced server-side by the OpenRouter key. Baselines are exempt
 from the contributor monthly budget, but are never unlimited: the workflow offers
-`$25`, `$50` (default), or `$100`. Select the smallest amount you expect will let the
+`$5`, `$10` (default), or `$15`. Select the smallest amount you expect will let the
 32-task GLM 5.2 run finish; a cap exhaustion is preserved as evidence but cannot safely
 freeze the thresholds.
 

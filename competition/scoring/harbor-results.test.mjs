@@ -42,6 +42,15 @@ test("synthetic pass → counted", () => {
   assert.equal(r.passed, 1);
 });
 
+test("current Harbor n_errored_trials is preserved", () => {
+  const r = parseHarborResult({
+    n_total_trials: 4,
+    stats: { n_completed_trials: 4, n_errored_trials: 3, evals: {} },
+  });
+  assert.equal(r.n_trials, 4);
+  assert.equal(r.n_errors, 3);
+});
+
 test("empty / malformed result → zeros, no throw", () => {
   const r = parseHarborResult({});
   assert.equal(r.passed, 0);

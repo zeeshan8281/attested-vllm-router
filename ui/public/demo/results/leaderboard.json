@@ -1,12 +1,103 @@
 {
   "schema_version": 1,
   "eligibility_bar": 61,
-  "baseline": { "pass": 61, "cost_usd": 9.8123, "run_id": "baseline-a1" },
+  "baseline": {
+    "pass": 61,
+    "cost_usd": 9.81,
+    "run_id": "baseline-a1"
+  },
   "ranked": [
-    { "rank": 1, "participant": "octocat", "entry_name": "lean-context", "pass": 63, "score": 0.82, "cost_usd": 4.1200, "qualified": true, "run_id": "pr12-full-a1" },
-    { "rank": 2, "participant": "mona", "entry_name": "cache-warm", "pass": 61, "score": 0.74, "cost_usd": 5.9040, "qualified": true, "run_id": "pr9-full-a1" }
+    {
+      "rank": 1,
+      "participant": "pjhyett",
+      "entry_name": "route-cheap",
+      "pass": 62,
+      "cost_usd": 2.8,
+      "run_id": "pr14-full-a1",
+      "qualified": true
+    },
+    {
+      "rank": 2,
+      "participant": "kchmck",
+      "entry_name": "frugal-v2",
+      "pass": 64,
+      "cost_usd": 3.9,
+      "run_id": "pr19-full-a1",
+      "qualified": true
+    },
+    {
+      "rank": 3,
+      "participant": "octocat",
+      "entry_name": "lean-context",
+      "pass": 66,
+      "cost_usd": 5.6,
+      "run_id": "pr12-full-a1",
+      "qualified": true
+    },
+    {
+      "rank": 4,
+      "participant": "kneath",
+      "entry_name": "stop-early",
+      "pass": 69,
+      "cost_usd": 8.1,
+      "run_id": "pr16-full-a1",
+      "qualified": true
+    },
+    {
+      "rank": 5,
+      "participant": "wycats",
+      "entry_name": "big-context",
+      "pass": 65,
+      "cost_usd": 9.2,
+      "run_id": "pr15-full-a1",
+      "qualified": true
+    }
   ],
   "below_bar": [
-    { "participant": "hubot", "entry_name": "too-eager", "pass": 54, "score": 0.51, "qualified": false }
+    {
+      "rank": null,
+      "participant": "ody",
+      "entry_name": "escalate-late",
+      "pass": 60,
+      "cost_usd": 7,
+      "run_id": "pr17-full-a1",
+      "qualified": false
+    },
+    {
+      "rank": null,
+      "participant": "mona",
+      "entry_name": "cache-warm",
+      "pass": 59,
+      "cost_usd": 4,
+      "run_id": "pr11-full-a1",
+      "qualified": false
+    },
+    {
+      "rank": null,
+      "participant": "defunkt",
+      "entry_name": "terse-tools",
+      "pass": 58,
+      "cost_usd": 6.5,
+      "run_id": "pr13-full-a1",
+      "qualified": false
+    },
+    {
+      "rank": null,
+      "participant": "hubot",
+      "entry_name": "too-eager",
+      "pass": 55,
+      "cost_usd": 2.5,
+      "run_id": "pr18-full-a1",
+      "qualified": false
+    },
+    {
+      "rank": null,
+      "participant": "tekkub",
+      "entry_name": "one-shot",
+      "pass": 52,
+      "cost_usd": 1.8,
+      "run_id": "pr20-full-a1",
+      "qualified": false
+    }
   ]
 }

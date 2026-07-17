@@ -347,3 +347,59 @@ table.board .num, table.board th.num { text-align: right; font-family: var(--fon
 .bc-x { font-size: 8.5px; fill: var(--muted-foreground); }
 .bc-x.sel { fill: var(--foreground); font-weight: 700; }
 .bc-bar:hover rect[rx] { opacity: 1; }
+
+/* ── cost-vs-pass frontier ── */
+.fr-wrap { margin: 8px 0 28px; }
+.fr-head { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; margin-bottom: 6px; }
+.fr-head h2 { margin: 0; font-family: var(--font-heading); font-size: 18px; }
+.frontier { width: 100%; height: auto; display: block; border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--card); padding: 4px; }
+.fr-axis { font-size: 10px; fill: var(--muted-foreground); font-family: var(--font-mono); }
+.fr-label { font-size: 11px; fill: var(--muted-foreground); }
+.fr-grid { stroke: var(--border); stroke-width: 1; opacity: 0.5; }
+.fr-axisline { stroke: var(--muted-foreground); stroke-width: 1.5; }
+.frontier circle:hover { opacity: 1; r: 7; }
+
+/* ── task × submission heatmap ── */
+.heatmap { overflow-x: auto; border: 1px solid var(--border); border-radius: var(--radius-lg); }
+.heatmap table { border-collapse: collapse; font-size: 12px; }
+.heatmap th, .heatmap td { padding: 3px 6px; white-space: nowrap; }
+.heatmap thead th { position: sticky; top: 0; background: var(--card); color: var(--muted-foreground); font-weight: 600; font-size: 11px; border-bottom: 1px solid var(--border); }
+.heatmap th.hm-col { text-align: left; }
+.heatmap th.hm-col span { display: inline-block; max-width: 84px; overflow: hidden; text-overflow: ellipsis; }
+.hm-task { font-family: var(--font-mono); text-align: left; position: sticky; left: 0; background: var(--background); }
+.hm-task a { color: var(--foreground); text-decoration: none; }
+.hm-task a:hover { color: var(--primary); }
+.hm-rate { width: 92px; }
+.hm-ratebar { display: inline-block; width: 46px; height: 7px; background: var(--secondary); border-radius: 999px; overflow: hidden; vertical-align: middle; }
+.hm-ratebar span { display: block; height: 100%; background: var(--muted-foreground); }
+.hm-ratenum { margin-left: 6px; color: var(--muted-foreground); font-variant-numeric: tabular-nums; }
+.hm-c { text-align: center; }
+.hm-cell { display: inline-block; width: 16px; height: 16px; border-radius: 3px; }
+.hm-cell.pass { background: #16a34a; }
+.hm-cell.fail { background: #fca5a5; }
+.hm-cell.none { background: var(--secondary); }
+.hm-c a:hover .hm-cell { outline: 2px solid var(--foreground); }
+
+.hm-legend { display: inline-flex; align-items: center; gap: 6px; margin-left: 12px; font-size: 12px; color: var(--muted-foreground); }
+.hm-legend .hm-cell { width: 12px; height: 12px; }
+
+.fr-best { font-size: 10px; fill: #16a34a; font-weight: 700; font-family: var(--font-mono); }
+
+.hm-colname { display: block; max-width: 84px; overflow: hidden; text-overflow: ellipsis; }
+.hm-colpass { display: block; color: var(--ok); font-weight: 700; font-variant-numeric: tabular-nums; }
+
+.hm-unsolved { background: rgba(220,38,38,.055); }
+.hm-unsolved .hm-task a { color: var(--destructive); }
+.hm-allsolved { background: rgba(22,163,74,.05); }
+
+.statcards { display: flex; gap: 12px; flex-wrap: wrap; margin: 4px 0 20px; }
+.statcard { flex: 1; min-width: 120px; border: 1px solid var(--border); border-radius: var(--radius-lg); padding: 12px 14px; background: var(--card); }
+.statcard__n { display: block; font-family: var(--font-heading); font-size: 26px; font-weight: 700; }
+.statcard__l { display: block; color: var(--muted-foreground); font-size: 12px; margin-top: 2px; }
+
+.heatmap tbody tr:hover { background: var(--secondary); }
+.heatmap tbody tr.hm-unsolved:hover { background: rgba(220,38,38,.1); }
+
+.hm-controls { display: flex; align-items: center; gap: 8px; margin: 4px 0 8px; font-size: 12px; }
+.hm-sort { border: 1px solid var(--border); background: var(--card); border-radius: 999px; padding: 3px 10px; cursor: pointer; font-size: 12px; }
+.hm-sort.on { background: var(--foreground); color: var(--background); border-color: var(--foreground); }

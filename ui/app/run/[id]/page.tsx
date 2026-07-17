@@ -47,7 +47,8 @@ function SubmissionDetail({ run, harness }: { run: RunResult; harness: import("@
       <p className="muted" style={{ marginTop: 8 }}>
         by <b>{run.author}</b>
         {run.entry_name ? <> · <b>{run.entry_name}</b></> : null} · pi {run.pi_version ?? "?"} ·
-        passed <b>{run.median_pass_count}</b> · billed <b>{usd(run.median_billed_usd)}</b>
+        passed <b>{run.median_pass_count}</b> · billed <b>{usd(run.median_billed_usd)}</b> ·{" "}
+        <b>{usd(run.median_billed_usd / Math.max(run.median_pass_count, 1))}</b>/passed
       </p>
 
       <h3>Per-task result</h3>

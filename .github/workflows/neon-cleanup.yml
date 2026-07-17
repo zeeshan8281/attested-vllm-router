@@ -17,8 +17,8 @@
 # deployment branches to `main` so a fork PR can never reach these secrets.
 #
 # Requires (in the `neon-cleanup` environment):
-#   - vars.NEON_PROJECT_ID  — Neon Console → Project Settings
-#   - secrets.NEON_API_KEY  — Neon Console → Account Settings → API Keys
+#   - secrets.NEON_PROJECT_ID  — Neon Console → Project Settings
+#   - secrets.NEON_API_KEY     — Neon Console → Account Settings → API Keys
 name: neon-cleanup
 
 on:
@@ -41,6 +41,6 @@ jobs:
       - name: Delete Neon preview branch
         uses: neondatabase/delete-branch-action@v3
         with:
-          project_id: ${{ vars.NEON_PROJECT_ID }}
+          project_id: ${{ secrets.NEON_PROJECT_ID }}
           branch: preview/${{ github.head_ref }}
           api_key: ${{ secrets.NEON_API_KEY }}
