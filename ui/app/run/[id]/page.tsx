@@ -36,6 +36,9 @@ function taskResults(run: RunResult): TaskResult[] {
 function SubmissionDetail({ run, harness }: { run: RunResult; harness: import("@/lib/arena").HarnessFile[] | null }) {
   const tasks = taskResults(run);
   const voided = run.validity?.voided;
+  const passed = tasks.filter((t) => t.passed).length;
+  const total = tasks.length;
+  const pct = total ? Math.round((passed / total) * 100) : 0;
 
   return (
     <div className="wrap page-narrow">
