@@ -9,8 +9,10 @@ export default function Footer() {
         <span>An EigenCompute project · harness-efficiency competition · scored on{" "}
           <a href={TBENCH} target="_blank" rel="noreferrer noopener">Terminal-Bench 2.x ↗</a>.
         </span>
-        <span style={{ marginLeft: "auto" }}>
-          <a href={REPO}>Source ↗</a>
+        <span className="site-footer__links">
+          <a href="/how-it-works">How it works</a>
+          <a href="/analytics">Analytics</a>
+          <a href={REPO} target="_blank" rel="noreferrer noopener">Source ↗</a>
         </span>
       </div>
     </footer>
