@@ -25,6 +25,23 @@ export default function BelowBar({ rows, bar }: { rows: LeaderRow[]; bar: number
             <th className="num">To qualify</th>
           </tr>
         </thead>
+        <tbody>
+          {rows.map((e) => {
+            const clickable = Boolean(e.run_id);
+            return (
+              <tr
+                key={e.run_id ?? e.participant}
+                className={clickable ? "link" : ""}
+                onClick={() => e.run_id && router.push(`/run/${encodeURIComponent(e.run_id)}`)}
+              >
+                <td>{e.participant}</td>
+                <td className="num">{e.pass}</td>
+                <td className="num">{usd(e.cost_usd)}</td>
+                <td className="num">+{Math.max(bar - e.pass, 0)}</td>
+              </tr>
+            );
+          })}
+        </tbody>
       </table>
     </div>
   );
