@@ -12,11 +12,18 @@ export interface LeaderRow {
   entry_name?: string | null;
   pass: number;
   cost_usd: number;
+  // Performance score (quality per unit of compute). Falls back to `pass` when absent.
+  score?: number;
   // Mirrors the on-disk leaderboard schema; ranked vs below_bar is already split by the
   // pipeline so the UI keys off which array a row is in rather than this flag.
   qualified?: boolean;
   run_id?: string;
 }
+
+// GitHub identity helpers — participant is the verified GitHub login.
+export const githubUrl = (handle: string) => `https://github.com/${encodeURIComponent(handle)}`;
+export const githubAvatar = (handle: string, size = 64) =>
+  `https://github.com/${encodeURIComponent(handle)}.png?size=${size}`;
 
 export interface Leaderboard {
   schema_version: number;
