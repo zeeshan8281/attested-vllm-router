@@ -1,4 +1,4 @@
-import { fetchLeaderboard } from "@/lib/arena";
+import { fetchLeaderboard, usd } from "@/lib/arena";
 import Leaderboard from "@/components/Leaderboard";
 import Frontier from "@/components/Frontier";
 
