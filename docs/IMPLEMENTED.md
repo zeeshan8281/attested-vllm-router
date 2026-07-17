@@ -15,12 +15,12 @@ Python/`pipeline/arena_pipeline/*.py`, the real implementation is Node `.mjs` un
 | 3 Keys, ledger, budget | 🟡 | `scoring/openrouter.mjs`, `integrity.mjs`, `budget.mjs`, `runner.mjs` | built + unit-tested; runner pulls the key's **generation records** (`keyGenerations`) and checks **every record's** model vs the allowlist (§6.1.6). OpenRouter endpoint/field **shapes `VERIFY`-marked** — need a mgmt key to confirm |
 | 4 Static checks + tripwire | ✅ | `anti-abuse/checks.mjs`, `tripwire.mjs`, `solution-strings.txt` | path/manifest/size/tripwire; solution-strings curated from real TB-2 solution dirs (9 verified high-signal answers) |
 | 5 LLM judge | 🟡 | `anti-abuse/judge.mjs` | Anthropic Sonnet 4.6, D12 gating, SHA cache + all 4 surfacing helpers tested; **live call needs `ANTHROPIC_API_KEY`** |
-| 6 CI workflows | 🟡 | `.github/workflows/{checks,smoke,full-run,leaderboard}.yml` | written per §5–§7; **unrun** (need runner + secrets) |
-| 7 Eval box + egress | 🟡 | `infra/{squid,docker-compose,runner-setup}` | written; **needs hardware** to provision + derive the real allowlist |
+| 6 CI workflows | 🟡 | `.github/workflows/{checks,smoke,full-run,leaderboard,baseline-probe}.yml` | written per §5–§7; **unrun** (need runner + secrets). `checks.yml` now fast-paths OWNER maintenance PRs while keeping `static` meaningful; `baseline-probe.yml` added for WP11 |
+| 7 Eval box + egress | 🟡 | `infra/{squid,docker-compose,runner-setup,runner/}` | written + hardened: runner supervisor (`runner/runner-supervisor.sh`) + systemd unit, GitHub-proxy egress split into `squid/runner-squid.conf` (registry + runner asset fetches routed through the proxy), compose templates. **needs hardware** to provision + derive the real allowlist |
 | 8 Results + leaderboard | ✅ | `scoring/results.mjs`, `harbor-results.mjs`, `results/schema/{run,leaderboard}.schema.json` | `run.json` matches §7.1 exactly (validity `byok_zero`/`models_allowlisted`/`post_teardown_records`/`voided`, `openrouter_key_name`, per-trial token breakdown + `generation_ids`); leaderboard CLI verified end-to-end; results are unsigned by design — branch protection + the CI `results/runs/` path gate are the integrity guarantee |
 | 9 Web UI rewire | ✅ | `ui/` (React SPA) + `web/*.html` (static fallback) | leaderboard + run-detail reading `results/*.json`; v1 grader/receipts/**ethers** and unused serverless endpoints removed; typechecks + builds clean. Not visually verified here (no browser) |
 | 10 Participant kit | ✅ | `kit/arena.mjs`, `kit/smoke.mjs` | `init`/`check`/`verify-pi`/`smoke`/`report` built + tested. `smoke` cost = the key's own **usage-ledger delta** (`cost_source: "ledger"`), not pi self-report (§6.5); transcript kept as a labeled fallback. Only the Harbor *spawn* needs a key at runtime |
-| 11 Baseline probe + freeze | ⛔ | `runner --type baseline` + `docs/baseline-probe.md` | code path + doc done; **the run needs a key** (fills the two `-1` sentinels) |
+| 11 Baseline probe + freeze | 🟡 | `runner --type baseline` + `.github/workflows/baseline-probe.yml` + `docs/baseline-probe.md` | baseline model chosen (**Kimi K3**, `moonshotai/kimi-k3`, added to `competition.toml` allowlist + `baseline_model`); a dedicated trusted, confirm-gated, budget-exempt probe workflow is built. **the run still needs a key** (fills the two `-1` sentinels) |
 | 12 Improvement-loop skill | ✅* | `kit/skill/SKILL.md` | *built as the **revised** one-pager (D22-minimal); **not** the R1–R6 budgeted-autonomy version in the original text |
 
 Plus the runner (`competition/runner.mjs`) — the §6.1 orchestrator, built + tested with mocked seams.
@@ -39,7 +39,8 @@ format but unconfirmed without a live key:
 - `mintKey`/`keyStatus`/`generation` — Provisioning field names (§6.1.3–5).
 
 ## Genuinely not implemented (execution, not code — all externally blocked)
-- Live judge (WP5), baseline probe + config freeze (WP11), and the actual Harbor *spawn* in
+- Live judge (WP5), the baseline probe *run* + config freeze (WP11 — workflow is built, but
+  dispatching it and freezing the two thresholds is pending), and the actual Harbor *spawn* in
   `arena smoke`/`runner` → **need an OpenRouter mgmt key (+ credits) and an Anthropic key**.
 - Eval-box provisioning + empirical egress allowlist (WP7) → **needs the bare-metal box**.
 - T+30min ledger re-check (§6.1.7) — deliberately unbuilt (its logic depends on how the ledger
