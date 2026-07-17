@@ -5,8 +5,8 @@ export default function Footer() {
   return (
     <footer className="site-footer">
       <div className="site-footer__inner">
-        <img src="/eigen-wordmark.svg" alt="Eigen Labs" />
-        <span>An EigenCompute project · harness-efficiency competition · scored on{" "}
+        <img src="/eigen-labs-wordmark.png" alt="Eigen Labs" />
+        <span>An Eigen Labs project · harness-efficiency competition · scored on{" "}
           <a href={TBENCH} target="_blank" rel="noreferrer noopener">Terminal-Bench 2.x ↗</a>.
         </span>
         <span className="site-footer__links">
