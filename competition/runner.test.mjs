@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { allTaskIds, harborArgs, selectTasks, planFor, keyName, nextAttempt, runRun } from "./runner.mjs";
+import { allTaskIds, harborArgs, selectTasks, planFor, keyName, nextAttempt, runRun, spawnWithTimeout } from "./runner.mjs";
 import { loadConfig } from "./scoring/config.mjs";
 
 // a frozen config so assertRunnable passes
@@ -26,9 +26,16 @@ function harborResult(passByTask) {
   return { n_total_trials: 1, stats: { n_trials: 1, n_errors: 0, evals: { e: { reward_stats: { reward } } } } };
 }
 
-test("harborArgs is exact", () => {
-  const a = harborArgs({ dataset: "terminal-bench/terminal-bench-2-1", tasks: ["fix-git", "terminal-bench/pypi-server"], model: "z-ai/glm-5.2", outDir: "/o", concurrency: 4 });
-  assert.deepEqual(a, ["run", "-d", "terminal-bench/terminal-bench-2-1", "--agent-import-path", "pi_agent:PiAgent", "-m", "openrouter/z-ai/glm-5.2", "-n", "4", "-o", "/o", "-i", "terminal-bench/fix-git", "-i", "terminal-bench/pypi-server"]);
+test("harborArgs is exact and carries the ranked timeout policy", () => {
+  const a = harborArgs({ dataset: "terminal-bench/terminal-bench-2-1", tasks: ["fix-git", "terminal-bench/pypi-server"], model: "z-ai/glm-5.2", outDir: "/o", concurrency: 16, agentTimeoutMultiplier: 0.4 });
+  assert.deepEqual(a, ["run", "-d", "terminal-bench/terminal-bench-2-1", "--agent-import-path", "pi_agent:PiAgent", "-m", "openrouter/z-ai/glm-5.2", "-n", "16", "-o", "/o", "--agent-timeout-multiplier", "0.4", "-i", "terminal-bench/fix-git", "-i", "terminal-bench/pypi-server"]);
+});
+
+test("spawnWithTimeout terminates an overlong subprocess", async () => {
+  await assert.rejects(
+    spawnWithTimeout(process.execPath, ["-e", "setInterval(() => {}, 1000)"], { timeoutMs: 25 }),
+    (error) => error.code === "BENCHMARK_WALL_TIMEOUT",
+  );
 });
 
 test("wrapped Harbor response ids reach the live ledger seam", async () => {
@@ -44,7 +51,7 @@ test("wrapped Harbor response ids reach the live ledger seam", async () => {
   assert.deepEqual(requested, { key: "sk", hash: "h", generationIds: ["gen-1"], billedUsage: 0.1 });
 });
 
-test("full benchmark is the 84-task modality-neutral subset", () => {
+test("complete audit pool remains the 84-task modality-neutral subset", () => {
   const tasks = allTaskIds();
   assert.equal(tasks.length, 84);
   for (const excluded of ["code-from-image", "chess-best-move", "financial-document-processor", "path-tracing", "extract-moves-from-video"]) {
@@ -54,10 +61,14 @@ test("full benchmark is the 84-task modality-neutral subset", () => {
 
 test("selectTasks / planFor / keyName", () => {
   const c = frozenConfig();
-  assert.equal(selectTasks(c, "smoke", ["a", "b", "c"]).length, 16);
-  assert.deepEqual(selectTasks(c, "full", ["a", "b", "c"]), ["a", "b", "c"]);
-  assert.deepEqual(selectTasks(c, "baseline", ["a", "b", "c"], "b"), ["b"]);
-  assert.throws(() => selectTasks(c, "baseline", ["a", "b", "c"], "missing"), /unknown scored task/);
+  const pool = allTaskIds();
+  assert.equal(selectTasks(c, "smoke", pool).length, 16);
+  assert.deepEqual(selectTasks(c, "full", pool), c.full.tasks);
+  assert.deepEqual(c.full.tasks.filter((task) => !pool.includes(task)), []);
+  assert.deepEqual(selectTasks(c, "baseline", pool, "fix-git"), ["fix-git"]);
+  assert.deepEqual(selectTasks(c, "baseline", pool, undefined, "ranked-wave-1"), c.full.tasks.slice(0, 16));
+  assert.throws(() => selectTasks(c, "baseline", pool, "missing"), /unknown scored task/);
+  assert.throws(() => selectTasks(c, "baseline", pool, "fix-git", "ranked-wave-1"), /mutually exclusive/);
   assert.deepEqual(planFor(c, "smoke"), { cap: 1.5, trials: 3, capExempt: false });
   assert.deepEqual(planFor(c, "baseline"), { cap: 10, trials: 1, capExempt: true });
   assert.deepEqual(planFor(c, "baseline", 50), { cap: 50, trials: 1, capExempt: true });
@@ -74,7 +85,7 @@ test("smoke run: 3 trials aggregated, per-trial cost from key deltas, gate appli
     { "fix-git": true, "pypi-server": false }, // 1 pass -> median 1
   ];
   const deps = {
-    allTasks: ["x"], priorRuns: [], now: () => "2026-07-17T00:00:00Z", startedAt: "2026-07-17T00:00:00Z",
+    allTasks: allTaskIds(), priorRuns: [], now: () => "2026-07-17T00:00:00Z", startedAt: "2026-07-17T00:00:00Z",
     mint: async () => ({ key: "sk-inf", hash: "h1" }),
     del: async () => {},
     cost: async () => ({ usage: costs[Math.min(costIdx++, costs.length - 1)], byok_usage: 0 }),
@@ -96,7 +107,7 @@ test("budget-exhausted → void before any key mint", async () => {
   const c = frozenConfig();
   let minted = false;
   const deps = {
-    allTasks: ["x"], now: () => "2026-07-17T00:00:00Z",
+    allTasks: allTaskIds(), now: () => "2026-07-17T00:00:00Z",
     priorRuns: [{ author: "alice", started_at: "2026-07-01T00:00:00Z", median_billed_usd: 30, validity: { voided: false } }],
     mint: async () => { minted = true; return { key: "k", hash: "h" }; },
     del: async () => {}, cost: async () => ({ usage: 0, byok_usage: 0 }), runTrial: async () => harborResult({}),
@@ -110,7 +121,7 @@ test("per-record allowlist: a real generation off the allowlist voids; clean set
   const c = frozenConfig();
   // clean run — two allowlisted records → models_allowlisted true, trial[0] gets the audit trail
   const cleanDeps = {
-    allTasks: ["x"], priorRuns: [], now: () => "t", startedAt: "t",
+    allTasks: allTaskIds(), priorRuns: [], now: () => "t", startedAt: "t",
     mint: async () => ({ key: "k", hash: "h" }), del: async () => {},
     cost: async () => ({ usage: 3.0, byok_usage: 0 }),
     runTrial: async () => harborResult({ "fix-git": true }),
@@ -137,7 +148,7 @@ test("per-record allowlist: a real generation off the allowlist voids; clean set
 test("off-allowlist model voids the run", async () => {
   const c = frozenConfig();
   const deps = {
-    allTasks: ["x"], priorRuns: [], now: () => "t", startedAt: "t",
+    allTasks: allTaskIds(), priorRuns: [], now: () => "t", startedAt: "t",
     mint: async () => ({ key: "k", hash: "h" }), del: async () => {},
     cost: async () => ({ usage: 0.1, byok_usage: 0 }),
     runTrial: async () => harborResult({ "fix-git": true }),
@@ -152,7 +163,7 @@ test("C3: final cost + generations are read before the key is deleted", async ()
   const c = frozenConfig();
   const order = [];
   const deps = {
-    allTasks: ["x"], priorRuns: [], now: () => "t", startedAt: "t",
+    allTasks: allTaskIds(), priorRuns: [], now: () => "t", startedAt: "t",
     mint: async () => ({ key: "k", hash: "h" }),
     del: async () => { order.push("del"); },
     cost: async () => { order.push("cost"); return { usage: 1.0, byok_usage: 0 }; },
@@ -172,7 +183,7 @@ test("C3: final cost read failure fails closed → void (integrity-read-failed)"
   const c = frozenConfig();
   let costCalls = 0;
   const deps = {
-    allTasks: ["x"], priorRuns: [], now: () => "t", startedAt: "t",
+    allTasks: allTaskIds(), priorRuns: [], now: () => "t", startedAt: "t",
     mint: async () => ({ key: "k", hash: "h" }),
     del: async () => {},
     // per-trial cost reads succeed; the FINAL read (after the loop) throws
@@ -188,7 +199,7 @@ test("C3: final cost read failure fails closed → void (integrity-read-failed)"
 test("C3: generations read failure fails closed → void", async () => {
   const c = frozenConfig();
   const deps = {
-    allTasks: ["x"], priorRuns: [], now: () => "t", startedAt: "t",
+    allTasks: allTaskIds(), priorRuns: [], now: () => "t", startedAt: "t",
     mint: async () => ({ key: "k", hash: "h" }),
     del: async () => {},
     cost: async () => ({ usage: 0.5, byok_usage: 0 }),
@@ -205,7 +216,7 @@ test("C3: key is still deleted when the integrity reads throw", async () => {
   const c = frozenConfig();
   let deleted = false;
   const deps = {
-    allTasks: ["x"], priorRuns: [], now: () => "t", startedAt: "t",
+    allTasks: allTaskIds(), priorRuns: [], now: () => "t", startedAt: "t",
     mint: async () => ({ key: "k", hash: "h" }),
     del: async () => { deleted = true; },
     cost: async () => ({ usage: 0.5, byok_usage: 0 }),
@@ -213,6 +224,32 @@ test("C3: key is still deleted when the integrity reads throw", async () => {
     runTrial: async () => harborResult({ "fix-git": true }),
   };
   await runRun({ config: c, type: "full", pr: 9, author: "alice", model: "z-ai/glm-5.2", deps });
+  assert.equal(deleted, true);
+});
+
+test("wall timeout voids, deletes the key, and preserves billed spend", async () => {
+  const c = frozenConfig();
+  let deleted = false;
+  const timeout = Object.assign(new Error("deadline"), {
+    code: "BENCHMARK_WALL_TIMEOUT",
+    generationIds: ["partial-gen"],
+  });
+  const deps = {
+    allTasks: allTaskIds(), priorRuns: [], now: () => "2026-07-17T00:30:00Z", startedAt: "2026-07-17T00:00:00Z",
+    mint: async () => ({ key: "k", hash: "h" }),
+    del: async () => { deleted = true; },
+    cost: async () => ({ usage: 1.25, byok_usage: 0 }),
+    generations: async ({ generationIds }) => {
+      assert.deepEqual(generationIds, ["partial-gen"]);
+      return [{ id: "partial-gen", model: "z-ai/glm-5.2", total_cost: 1.25 }];
+    },
+    runTrial: async () => { throw timeout; },
+  };
+  const result = await runRun({ config: c, type: "full", pr: 10, author: "alice", deps });
+  assert.equal(result.validity.voided, true);
+  assert.equal(result.validity.void_reason, "benchmark-wall-timeout");
+  assert.equal(result.median_billed_usd, 1.25);
+  assert.deepEqual(result.trials[0].generation_ids, ["partial-gen"]);
   assert.equal(deleted, true);
 });
 
@@ -235,7 +272,7 @@ test("M2: two attempts on one PR write two files, both counted by monthlySpend",
   const runsDir = mkdtempSync(join(tmpdir(), "runs-m2-"));
   const c = frozenConfig();
   const mkDeps = () => ({
-    allTasks: ["x"], priorRuns: readRuns(runsDir), now: () => "2026-07-17T00:00:00Z", startedAt: "2026-07-17T00:00:00Z",
+    allTasks: allTaskIds(), priorRuns: readRuns(runsDir), now: () => "2026-07-17T00:00:00Z", startedAt: "2026-07-17T00:00:00Z",
     mint: async () => ({ key: "k", hash: "h" }), del: async () => {},
     cost: async () => ({ usage: 2.0, byok_usage: 0 }),
     generations: async () => [{ id: "g", model: "z-ai/glm-5.2" }],

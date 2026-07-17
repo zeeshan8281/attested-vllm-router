@@ -12,6 +12,7 @@ Companion docs (policy rationale, already merged into this PR):
 
 - [benchmark-cost-survey.md](./benchmark-cost-survey.md) — why Terminal-Bench 2.x, pricing foundation, model allowlist derivation.
 - [smoke-subset.md](./smoke-subset.md) — the 16-task smoke set, trials, gate shape.
+- [ranked-subset.md](./ranked-subset.md) — the fixed 32-task ranked protocol and timeout policy.
 - [ci-anti-abuse.md](./ci-anti-abuse.md) — threat model, caps, funnel, judge policy.
 
 This spec supersedes those docs wherever they conflict (a handful of policies were tightened after they were written; see §1.1).
@@ -39,8 +40,8 @@ participant iterates locally (own key, 16-task smoke set, kit CLI)
 └──────────────┬──────────────────────────────────────────────┘
                ▼ pass (automatic)
 ┌─ full run (self-hosted runner) ─────────────────────────────┐
-│ mint capped key ($10) → 1 × 84 tasks → ledger pull →        │
-│ validity assertions → results JSON committed to main        │
+│ mint capped key ($10) → 1 × 32 tasks, concurrency 16 →      │
+│ ledger pull → validity assertions → results JSON             │
 └──────────────┬──────────────────────────────────────────────┘
                ▼
 leaderboard regenerated (static JSON) → web UI
@@ -50,7 +51,7 @@ leaderboard regenerated (static JSON) → web UI
 
 | # | Decision | Value |
 |---|----------|-------|
-| D1 | Benchmark | Official TerminalBench 2.1 Hub dataset, 84-task modality-neutral subset, task images pinned by the dataset |
+| D1 | Benchmark | Fixed 32-task ranked subset of the official TerminalBench 2.1 modality-neutral 84-task pool; task images pinned by the dataset; complete pool retained for audits |
 | D2 | Baseline | vanilla pi + `z-ai/glm-5.2`; probe run pending (outside CI, exempt from caps). Kimi K3 deferred after provider-overload failures on both OpenRouter and direct Moonshot. |
 | D3 | Model allowlist | The 8 originally surveyed verified models, including GLM 5.2; `:free` variants banned. Kimi K3 is not selectable while deferred. |
 | D4 | Smoke set | fixed 16 tasks (smoke-subset.md §3), median-of-3, gate on pass count only |
@@ -63,7 +64,7 @@ leaderboard regenerated (static JSON) → web UI
 | D11 | Automation scope | **fully automated end-to-end** — no human-in-the-loop steps in the happy path, including first-time contributors (judge + caps are the only gate) |
 | D12 | Judge gating | judge blocks on **`suspicious` and `violation`**; block reason must be trivially surfaceable to both submitter and admins (§5.3) |
 | D13 | Judge model | **Claude Sonnet 4.6** (`claude-sonnet-4-6`), Anthropic API — deliberately outside the competition model pool |
-| D14 | Full-run trials | **single trial** (84 tasks self-average; median-of-3 stays smoke-only) |
+| D14 | Full-run trials | **single trial** over the fixed 32-task ranked subset; median-of-3 stays smoke-only |
 | D15 | Results store | **committed to repo**: bot commits per-run JSON + regenerated leaderboard to `results/` on main; web UI reads static JSON |
 | D16 | Eligibility bar | full-run pass count ≥ `B_full` — frozen absolute after probe, no noise margin; rank eligible entries by lowest billed dollars |
 | D17 | Season rules | **out of scope** — spec the live leaderboard only; prizes/finalization designed later |
@@ -125,7 +126,7 @@ arena-router/
 ├── .github/workflows/
 │   ├── checks.yml                # static + judge, every push (§5)
 │   ├── smoke.yml                 # smoke gate (§6)
-│   ├── full-run.yml              # full benchmark (§6)
+│   ├── full-run.yml              # ranked benchmark (§6)
 │   └── leaderboard.yml           # regen + commit (§7)
 └── docs/                         # this spec + companions
 ```
@@ -214,7 +215,7 @@ Common sequence for both run types:
 1. Acquire concurrency slot (GitHub Actions `concurrency` groups: smoke keyed per-author, full keyed org-wide with max 1; queued not cancelled).
 2. Check author monthly budget (`budget.ts` sums `results/runs/*.json` ledger dollars for the author this calendar month; over $30 → fail with reason `monthly-budget-exhausted`, smoke-only per D5 — i.e. full runs blocked, smoke still allowed until the smoke spend itself would exceed the remainder).
 3. Mint key: `POST /api/v1/keys/` name `pr-<number>-<smoke|full>-<attempt>`, `limit` = cap (D5).
-4. Run Harbor with the pi agent adapter (§6.2) — `runner.ts` spawns the `harbor` CLI as a subprocess with `--agent-import-path` pointing at `agent/pi_agent.py` (the Node↔Python boundary, D19) and consumes Harbor's JSON output artifacts. Smoke: 3 sequential trials × 16 tasks (`-i` globs from smoke-subset.md §4), concurrency 4; full: 1 trial × 84 tasks, concurrency 4.
+4. Run Harbor with the pi agent adapter (§6.2) — `runner.ts` spawns the `harbor` CLI as a subprocess with `--agent-import-path` pointing at `agent/pi_agent.py` (the Node↔Python boundary, D19) and consumes Harbor's JSON output artifacts. Smoke: 3 sequential trials × 16 tasks (`-i` globs from smoke-subset.md §4), concurrency 4. Ranked: 1 trial × 32 tasks from `full.tasks`, concurrency 16, agent-timeout multiplier 0.4, Harbor wall timeout 27 minutes (reserving workflow time inside the sub-30-minute target).
 5. Pull the key's generation records (this is the *only* cost source; nothing self-reported).
 6. **Validity assertions** (`ledger.ts`): `byok_usage == 0`; every record's model is either an allowlisted public slug or an exact reviewed dated ledger resolution declared for that slug in `models.json`, and is not `:free`; no records timestamped after teardown (post-teardown record → incident flag in the results file + run voided). Prefix matching is forbidden.
 7. Delete the key. Schedule a **T+30min re-check** of the key's ledger (via a `workflow_dispatch`d verification job) to catch post-teardown records that landed late.
@@ -227,7 +228,8 @@ Harbor drives agents against task containers. The adapter implements Harbor's in
 
 - **Install step:** copy vendored pi (`vendor/pi/`, exact version from `competition.toml`) + the submission dir into the task container; install pi from the vendored source only (no network fetch of pi itself); place submission files at pi's config path; verify integrity (checksum of vendored tree matches `competition.toml` `pi.sha256`).
 - **Run step:** invoke pi with the task instruction in non-interactive mode, env: `OPENROUTER_API_KEY` (the per-run key — injected **only** here, never into the workflow env at large), `HTTPS_PROXY`/`HTTP_PROXY`/`NO_PROXY` per §6.4.
-- Timeouts come from the task's own `task.toml` (pinned Verified images) — the adapter does not override them.
+- Base timeouts come from each pinned task definition. Harbor applies the ranked
+  protocol's 0.4 agent-timeout multiplier; the adapter itself does not override them.
 - The adapter is also what the participant kit uses locally, so local and CI runs are bit-identical except for the key and the proxy.
 
 ### 6.3 Eval box (D9)
@@ -235,8 +237,9 @@ Harbor drives agents against task containers. The adapter implements Harbor's in
 One dedicated bare-metal box (Hetzner AX52-class: 16 cores / 64 GB / NVMe). Provisioning documented + scripted in `infra/`:
 
 - Docker, GitHub Actions self-hosted runner (labels: `eval`), registered to the repo, jobs from `smoke.yml`/`full-run.yml` only.
-- Persistent Docker image cache (the 84 scored task images warm after first pull).
-- Sizing: TB tasks are 1 CPU/2 GB; concurrency 4 + harness + proxy fits with headroom; a future Harness-Bench tier (offline Docker tasks, no GPU) runs on the same box unchanged.
+- Persistent Docker image cache (the ranked 32 task images warm after first pull).
+- Sizing: every ranked task requests at most 1 CPU/4 GiB. Concurrency 16 fits the
+  existing 16-core/64-GiB host; observed inference-bound probes left CPU and RAM mostly idle.
 - Single point of failure is accepted for v1; a second box is a scaling decision, not a design change.
 
 ### 6.4 Egress control (D18)
@@ -358,11 +361,15 @@ cap_usd = 1.50
 runs_per_pr_per_day = 2
 
 [full]
+# Exact fixed 32-task array lives in competition.toml and ranked-subset.md.
 trials = 1
 eligibility_bar = -1                    # TBD(probe): frozen absolute pass count
 cap_usd = 10.00
 runs_per_pr_per_day = 1
 org_concurrency = 1
+concurrency = 16
+agent_timeout_multiplier = 0.4
+wall_timeout_seconds = 1620
 
 [budget]
 author_monthly_usd = 30.00

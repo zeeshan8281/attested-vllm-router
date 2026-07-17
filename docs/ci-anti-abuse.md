@@ -27,7 +27,7 @@ Key exfiltration is thereby neutered as a spend attack: a leaked key is capped a
 | Cap | Amount | Notes |
 |---|---|---|
 | Smoke run | **$1.50** | per run (median-of-3 trials share one key) |
-| Full run (84 tasks) | **$10** | |
+| Ranked run (32 tasks) | **$10** | concurrency 16; 27-minute Harbor cutoff |
 | Per-author monthly budget | **$30** | tracked from the key ledger; exceeded → smoke-only until next month |
 
 **Calibration caveat:** the historical GLM 5.2 estimate ($3–8 per smoke trial and ~$60 cached per full run) must be validated or recalibrated by the baseline probe before internal use. The caps are deliberately tight: the competition rewards cheap harnesses, and CI should not fund expensive ones. Consequences to accept explicitly:
@@ -51,7 +51,7 @@ Mechanics:
 
 ## 3. Score integrity
 
-**Terminal-Bench tasks are fully public, solutions included** — every task dir ships a `solution/`. There is no hidden set. The winning cheat is not stealing answers, it is **embedding them**: a lookup table of 84 scored solutions scores 100% at near-zero inference cost.
+**Terminal-Bench tasks are fully public, solutions included** — every task dir ships a `solution/`. There is no hidden set. The winning cheat is not stealing answers, it is **embedding them**: a lookup table of ranked task solutions scores 100% at near-zero inference cost.
 
 ### 3a. Task-agnosticity rule + LLM judge
 

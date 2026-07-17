@@ -1,6 +1,6 @@
-# full-run.yml — Stage 3: full 84-task benchmark on the self-hosted eval runner
+# full-run.yml — Stage 3: ranked 32-task benchmark on the self-hosted eval runner
 # (spec §6). Dispatched automatically by smoke.yml on smoke pass (D6), or by a
-# maintainer. Mints a $10-capped key, runs 1 trial × 84 tasks, pulls the ledger,
+# maintainer. Mints a $10-capped key, runs 1 trial × 32 tasks, pulls the ledger,
 # runs validity assertions, emits + commits results/runs/<run-id>.json, then
 # triggers the leaderboard regen.
 name: full-run
@@ -92,6 +92,9 @@ jobs:
 
   full:
     needs: gate
+    # runner.mjs enforces a 27-minute Harbor deadline and performs key/container
+    # cleanup. Keep five minutes for ledger reads, evidence, and emergency failure.
+    timeout-minutes: 35
     # Repo-variable toggle, same as smoke.yml: default GitHub-hosted (interim,
     # maintainer-approved, no egress lockdown); set EVAL_RUNS_ON to
     # ["self-hosted","eval"] when the box registers (spec §6.3/D9).
@@ -143,10 +146,10 @@ jobs:
       # no-op on the eval box, where the runner image bakes all of this in.
       - uses: ./.github/actions/setup-eval
 
-      # Mint $10 key → harbor 1×84 → ledger pull → validity assertions →
+      # Mint $10 key → harbor 1×32 at concurrency 16 → ledger pull → validity assertions →
       # results/runs/<run-id>.json (spec §6.1). runner.mjs deletes the key and
       # records void/anomaly flags; exits non-zero on a hard failure.
-      - name: Run full benchmark (mint capped key → harbor 84 → ledger → validity)
+      - name: Run ranked benchmark (mint capped key → harbor 32 → ledger → validity)
         env:
           OPENROUTER_MANAGEMENT_KEY: ${{ secrets.OPENROUTER_MANAGEMENT_KEY }}
         run: |

@@ -11,7 +11,7 @@ on:
   workflow_dispatch:
     inputs:
       confirm:
-        description: "I understand this runs the full GLM 5.2 baseline and incurs OpenRouter usage"
+        description: "I understand this runs the 32-task GLM 5.2 ranked baseline and incurs OpenRouter usage"
         required: true
         type: boolean
         default: false
@@ -38,6 +38,9 @@ permissions:
 jobs:
   baseline:
     if: inputs.confirm == true
+    # runner.mjs stops Harbor at 27 minutes and tears down the capped key. This
+    # outer limit is emergency headroom for ledger reads and artifact upload.
+    timeout-minutes: 35
     # Calibration has management-key access, so it must not fall back to a
     # GitHub-hosted runner.  The self-hosted runner is the only permitted target.
     runs-on: [self-hosted, eval]
@@ -66,7 +69,7 @@ jobs:
       # path is passed, so PI_SUBMISSION_DIR is empty and this is vanilla pi.
       # The selected cap is still enforced server-side by OpenRouter; only this
       # manual baseline path can override the deliberately tight $10 full-run cap.
-      - name: Run full baseline (84 tasks, vanilla pi + GLM 5.2)
+      - name: Run ranked baseline (32 tasks, concurrency 16, vanilla pi + GLM 5.2)
         env:
           OPENROUTER_MANAGEMENT_KEY: ${{ secrets.OPENROUTER_MANAGEMENT_KEY }}
         run: |
@@ -76,7 +79,7 @@ jobs:
             --author _baseline \
             --cap-usd "${{ inputs.cap_usd }}"
 
-      # A full baseline pass vector contains the smoke task outcomes, so this
+      # The ranked baseline contains the smoke task outcomes, so this
       # derives BOTH frozen values without paying for a second smoke run.  Fail
       # closed if Harbor did not report every smoke task or the run was voided.
       - name: Derive proposed frozen thresholds
@@ -115,7 +118,7 @@ jobs:
           const calibration = {
             baseline_model: config.models.baseline_model,
             source_result: resultPath,
-            full_baseline_pass_count: result.median_pass_count,
+            ranked_baseline_pass_count: result.median_pass_count,
             smoke_baseline_pass_count: smokeBaselinePassCount,
             proposed_full_eligibility_bar: result.median_pass_count,
             proposed_smoke_gate: smokeBaselinePassCount - 1,

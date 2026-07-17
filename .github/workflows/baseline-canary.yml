@@ -23,6 +23,7 @@ permissions:
 jobs:
   canary:
     if: inputs.confirm == true
+    timeout-minutes: 35
     runs-on: [self-hosted, eval]
     environment: eval-runner
     steps:
@@ -39,7 +40,7 @@ jobs:
 
       - uses: ./.github/actions/setup-eval
 
-      - name: Run paid fix-git baseline canary
+      - name: Run paid fix-git baseline canary with ranked timeout policy
         env:
           OPENROUTER_MANAGEMENT_KEY: ${{ secrets.OPENROUTER_MANAGEMENT_KEY }}
         run: |

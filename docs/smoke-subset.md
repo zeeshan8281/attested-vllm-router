@@ -1,6 +1,6 @@
 # Smoke Subset — Terminal-Bench 2.x
 
-Companion to [benchmark-cost-survey.md](./benchmark-cost-survey.md). Defines the fixed 16-task smoke set used for local iteration and as the CI gate before the full 84-task run.
+Companion to [benchmark-cost-survey.md](./benchmark-cost-survey.md). Defines the fixed 16-task smoke set used for local iteration and as the CI gate before the ranked 32-task run.
 
 Decisions locked 2026-07-16:
 
@@ -14,7 +14,7 @@ Decisions locked 2026-07-16:
 Two jobs, one task list:
 
 1. **Local iteration signal** — a participant runs it with their own OpenRouter key and gets a pass count + billed cost that predicts how the full run will rank them.
-2. **CI gate** — a PR must clear it before the maintainer-funded full 84-task run fires.
+2. **CI gate** — a PR must clear it before the maintainer-funded ranked 32-task run fires.
 
 It is a **gate, not the score**. The full run decides the leaderboard. Gaming the smoke set only buys admission to the run that actually counts, which is why the set can be public.
 
@@ -82,14 +82,14 @@ The participant kit wraps this in a single command.
 
 ## 6. Gate threshold
 
-Cannot be set before the baseline probe (vanilla pi + GLM 5.2 on the full 84). Shape:
+Cannot be set before the baseline probe (vanilla pi + GLM 5.2 on the ranked 32). Shape:
 
 - Baseline probe yields a smoke pass count `B`.
 - Gate announced as `≥ B − 1` (one task of noise margin), then **frozen to that absolute number** in the rules so participants aren't chasing a moving target.
 
 ## 7. Validation plan (post-probe)
 
-Run 2–3 harness variants (vanilla pi; pi + compaction plugin; a lean agent profile) on both the smoke set and the full 84:
+Run 2–3 harness variants (vanilla pi; pi + compaction plugin; a lean agent profile) on the smoke and ranked sets, with periodic full-84 audits:
 
 - Check smoke cost rank predicts full-run cost rank (Spearman).
 - If predictiveness is poor, rebalance the timeout mix (more 1800s representation) rather than growing the set.
