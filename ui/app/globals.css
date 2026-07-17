@@ -308,11 +308,11 @@ table.board .num, table.board th.num { text-align: right; font-family: var(--fon
 .taskbar__summary { font-size: 14px; margin-bottom: 8px; }
 .stackbar { display: flex; height: 10px; border-radius: 999px; overflow: hidden; background: var(--color-secondary); }
 .stackbar__seg.pass { background: var(--ok); }
-.stackbar__seg.fail { background: var(--destructive); }
+.stackbar__seg.fail { background: var(--color-destructive); }
 .taskgrid { display: flex; flex-wrap: wrap; gap: 5px; margin: 16px 0; }
 .taskcell { font-family: var(--font-mono); font-size: 11px; padding: 3px 7px; border-radius: var(--radius-md); border: 1px solid transparent; cursor: pointer; }
 .taskcell.pass { background: #e7f6ec; color: var(--ok); }
-.taskcell.fail { background: #fbe7e7; color: var(--destructive); }
+.taskcell.fail { background: #fbe7e7; color: var(--color-destructive); }
 .taskcell.sel { border-color: var(--color-foreground); }
 .taskdetail { background: var(--color-secondary); border: 1px solid var(--color-border); border-radius: var(--radius-lg); padding: 14px 16px; }
 .taskdetail__head { display: flex; align-items: center; gap: 10px; font-family: var(--font-mono); }
@@ -372,12 +372,12 @@ table.board .num, table.board th.num { text-align: right; font-family: var(--fon
 .heatmap { overflow-x: auto; border: 1px solid var(--color-border); border-radius: var(--radius-lg); }
 .heatmap table { border-collapse: collapse; font-size: 12px; }
 .heatmap th, .heatmap td { padding: 3px 6px; white-space: nowrap; }
-.heatmap thead th { position: sticky; top: 0; background: var(--card); color: var(--color-muted-foreground); font-weight: 600; font-size: 11px; border-bottom: 1px solid var(--color-border); }
+.heatmap thead th { position: sticky; top: 0; background: var(--color-card); color: var(--color-muted-foreground); font-weight: 600; font-size: 11px; border-bottom: 1px solid var(--color-border); }
 .heatmap th.hm-col { text-align: left; }
 .heatmap th.hm-col span { display: inline-block; max-width: 84px; overflow: hidden; text-overflow: ellipsis; }
-.hm-task { font-family: var(--font-mono); text-align: left; position: sticky; left: 0; background: var(--background); }
+.hm-task { font-family: var(--font-mono); text-align: left; position: sticky; left: 0; background: var(--color-background); }
 .hm-task a { color: var(--color-foreground); text-decoration: none; }
-.hm-task a:hover { color: var(--primary); }
+.hm-task a:hover { color: var(--color-primary); }
 .hm-rate { width: 92px; }
 .hm-ratebar { display: inline-block; width: 46px; height: 7px; background: var(--color-secondary); border-radius: 999px; overflow: hidden; vertical-align: middle; }
 .hm-ratebar span { display: block; height: 100%; background: var(--color-muted-foreground); }
@@ -398,7 +398,7 @@ table.board .num, table.board th.num { text-align: right; font-family: var(--fon
 .hm-colpass { display: block; color: var(--ok); font-weight: 700; font-variant-numeric: tabular-nums; }
 
 .hm-unsolved { background: rgba(220,38,38,.055); }
-.hm-unsolved .hm-task a { color: var(--destructive); }
+.hm-unsolved .hm-task a { color: var(--color-destructive); }
 .hm-allsolved { background: rgba(22,163,74,.05); }
 
 .statcards { display: flex; gap: 12px; flex-wrap: wrap; margin: 4px 0 20px; }
@@ -410,8 +410,8 @@ table.board .num, table.board th.num { text-align: right; font-family: var(--fon
 .heatmap tbody tr.hm-unsolved:hover { background: rgba(220,38,38,.1); }
 
 .hm-controls { display: flex; align-items: center; gap: 8px; margin: 4px 0 8px; font-size: 12px; }
-.hm-sort { border: 1px solid var(--color-border); background: var(--card); border-radius: 999px; padding: 3px 10px; cursor: pointer; font-size: 12px; }
-.hm-sort.on { background: var(--color-foreground); color: var(--background); border-color: var(--color-foreground); }
+.hm-sort { border: 1px solid var(--color-border); background: var(--color-card); border-radius: 999px; padding: 3px 10px; cursor: pointer; font-size: 12px; }
+.hm-sort.on { background: var(--color-foreground); color: var(--color-background); border-color: var(--color-foreground); }
 
 /* ─────────────────────────  How it works  ───────────────────────── */
 .hiw { margin-top: 48px; padding-top: 32px; border-top: 1px solid var(--color-border); }
