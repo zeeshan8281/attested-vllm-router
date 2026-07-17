@@ -397,3 +397,7 @@ table.board .num, table.board th.num { text-align: right; font-family: var(--fon
 
 .heatmap tbody tr:hover { background: var(--secondary); }
 .heatmap tbody tr.hm-unsolved:hover { background: rgba(220,38,38,.1); }
+
+.hm-controls { display: flex; align-items: center; gap: 8px; margin: 4px 0 8px; font-size: 12px; }
+.hm-sort { border: 1px solid var(--border); background: var(--card); border-radius: 999px; padding: 3px 10px; cursor: pointer; font-size: 12px; }
+.hm-sort.on { background: var(--foreground); color: var(--background); border-color: var(--foreground); }
