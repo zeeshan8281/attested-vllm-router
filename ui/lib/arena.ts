@@ -36,10 +36,40 @@ export interface Leaderboard {
   below_bar: LeaderRow[];
 }
 
+export interface TaskResult {
+  task: string;
+  passed: boolean;
+  model?: string;
+  cost_usd?: number;
+  input_tokens?: number;
+  output_tokens?: number;
+  cache_read_tokens?: number;
+}
+
 export interface Trial {
   pass_vector?: Record<string, boolean>;
   pass_count: number;
   billed_usd: number;
+  task_results?: TaskResult[];
+}
+
+export interface HarnessFile {
+  path: string;
+  lang?: string;
+  content: string;
+}
+export interface HarnessBundle {
+  author: string;
+  files: HarnessFile[];
+}
+
+export async function fetchHarness(author: string): Promise<HarnessBundle | null> {
+  try {
+    const r = await fetch(`${BASE}/harness/${author}.json`, { cache: "no-store" });
+    return r.ok ? ((await r.json()) as HarnessBundle) : null;
+  } catch {
+    return null;
+  }
 }
 
 export interface RunResult {

@@ -1,0 +1,30 @@
+{
+  "author": "octocat",
+  "files": [
+    {
+      "path": "manifest.toml",
+      "lang": "toml",
+      "content": "[entry]\nauthor = \"octocat\"\nname = \"lean-context\"\ndescription = \"Vanilla pi, aggressively trimmed context + a cheap-first routing profile.\"\n\n[harness]\nprofile = \"profiles/main.toml\"\n"
+    },
+    {
+      "path": "profiles/main.toml",
+      "lang": "toml",
+      "content": "# Cheap-first: route routine edits to a small model, escalate only on hard steps.\n[model]\ndefault = \"deepseek/deepseek-v4-flash\"\nescalate_to = \"z-ai/glm-5.2\"\n\n[context]\nmax_tool_output_lines = 120   # truncate long command output\nkeep_last_n_turns = 8         # drop stale turns from the prompt\nreuse_file_reads = true       # never re-read a file already in context\n"
+    },
+    {
+      "path": "skills/frugal.md",
+      "lang": "markdown",
+      "content": "---\nname: frugal\ndescription: Cheap without dumb — general habits, not task tricks.\n---\n\n# Frugal harness\n\n- Never re-read a file already in context.\n- Batch independent shell commands into one call.\n- Keep reasoning to a line or two; don't narrate every step.\n- Stop the moment the task's own tests pass.\n- Prefer the small model; escalate only when a step actually needs it.\n"
+    },
+    {
+      "path": "skills/verify-first.md",
+      "lang": "markdown",
+      "content": "---\nname: verify-first\ndescription: Read the failing test before touching code — fewer wrong turns.\n---\n\n# Verify first\n\nBefore editing, run the task's own checks once to see the exact failure. Fix the\nnamed failure, re-run, stop on green. Avoids speculative edits that burn tokens.\n"
+    },
+    {
+      "path": "config/pi.toml",
+      "lang": "toml",
+      "content": "# pi runtime config\n[run]\nmax_turns = 40\nstream = false        # non-interactive; no partial-token overhead\n"
+    }
+  ]
+}
