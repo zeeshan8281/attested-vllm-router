@@ -1,0 +1,210 @@
+# hb-baseline-probe.yml — manual, trusted calibration run for Harness-Bench.
+#
+# The Harness-Bench analogue of baseline-probe.yml. HB runs ALONGSIDE TerminalBench
+# as an additional datapoint: it reuses the SAME self-hosted eval runner, the SAME
+# competition/runner.mjs, and the SAME mint→run→ledger→integrity pipeline. The only
+# difference from a TB run is ARENA_ACTIVE_BENCHMARK=harness_bench, which selects the
+# HB backend for THIS invocation without touching the committed [benchmark].active
+# default (so TB keeps running unchanged for everyone else).
+#
+# Why this workflow exists first: config.mjs refuses every official (non-baseline) HB
+# run while harness_bench.smoke.gate / harness_bench.full.eligibility_bar are the -1
+# sentinel. This probe is the trusted, budget-exempt calibration job that produces the
+# evidence to freeze those two values in a follow-up reviewable PR — and, as a side
+# effect, it is the first end-to-end exercise of the pi → usage-proxy → squid →
+# OpenRouter path and the ledger reconciliation at scale.
+#
+# Like baseline-probe.yml this is deliberately off the PR path: maintainer-dispatch
+# only, no participant code checked out or run, self-hosted runner only.
+name: hb-baseline-probe
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirm:
+        description: "I understand this runs the Harness-Bench baseline (vanilla pi) and incurs OpenRouter usage"
+        required: true
+        type: boolean
+        default: false
+      cap_usd:
+        description: "Hard OpenRouter cap for this one calibration key (select before confirming)"
+        required: true
+        type: choice
+        default: "50"
+        options:
+          - "25"
+          - "50"
+          - "100"
+      scope:
+        description: "Which HB set to calibrate: the 11-task smoke gate, or the full in-scope pool"
+        required: true
+        type: choice
+        default: "smoke"
+        options:
+          - "smoke"
+          - "full"
+
+# Never run two expensive calibration jobs at once. Do not cancel an already started
+# probe: its result is useful calibration evidence and its OpenRouter key remains
+# server-side capped by the provisioning API. Shared group with the TB baseline probe
+# is intentional — one paid calibration slot org-wide.
+concurrency:
+  group: baseline-probe
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  hb-baseline:
+    if: inputs.confirm == true
+    # runner.mjs tears down the capped key and reads the ledger; the HB run manages its
+    # own concurrency inside the container. This outer limit is emergency headroom for
+    # ledger reads and artifact upload on top of HB's own wall-clock budget.
+    timeout-minutes: 45
+    # Calibration has management-key access, so it must not fall back to a GitHub-hosted
+    # runner. The self-hosted eval box is the only permitted target — and HB additionally
+    # requires the arena-internal network + squid egress allowlist that only the box has.
+    runs-on: [self-hosted, eval]
+    environment: eval-runner
+    steps:
+      # Always evaluate the trusted default branch. workflow_dispatch is maintainer-only
+      # and no participant submission is checked out or run.
+      - name: Checkout trusted evaluation harness
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          fetch-depth: 1
+          persist-credentials: false
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      # On the eval box this verifies the baked toolchain + arena-internal/squid network
+      # without installing anything, exactly as the TB probe does.
+      - uses: ./.github/actions/setup-eval
+
+      # Build the pinned HB run image (D7). Unlike TB — where Harbor pulls per-task images
+      # from the Hub — HB runs its whole CLI inside this one image, so the runner needs it
+      # present locally. Both vendored tarballs are checksum-gated at build time by the two
+      # sha256 build args read straight from the trusted competition.toml, so a tampered
+      # vendor tarball fails the build closed. Tagged by the config SHAs so a bumped pin
+      # rebuilds rather than reusing a stale image.
+      - name: Build pinned Harness-Bench run image
+        id: image
+        run: |
+          set -euo pipefail
+          PI_SHA="$(node -e "import('./competition/scoring/config.mjs').then(m=>{const c=m.loadConfig();process.stdout.write(c.pi.sha256)})")"
+          HB_SHA="$(node -e "import('./competition/scoring/config.mjs').then(m=>{const c=m.loadConfig();process.stdout.write(c.harness_bench.sha256)})")"
+          TAG="arena-hb-run:${HB_SHA:0:12}"
+          docker build \
+            -f infra/runner/harness-bench.Dockerfile \
+            --build-arg PI_VENDOR_SHA256="$PI_SHA" \
+            --build-arg HB_VENDOR_SHA256="$HB_SHA" \
+            -t "$TAG" .
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+
+      # No --model: runner.mjs reads models.baseline_model from the trusted competition.toml
+      # (z-ai/glm-5.2). No submission path, so this is vanilla pi. ARENA_ACTIVE_BENCHMARK
+      # flips THIS invocation to the HB backend; HB_RUN_IMAGE points hbLiveDeps at the image
+      # built above. The selected cap is enforced server-side by OpenRouter; only this manual
+      # baseline path may override the deliberately tight full-run cap.
+      #
+      # --type baseline runs the entire in-scope HB pool; a smoke-scope calibration additionally
+      # extracts the 11-task gate from that same pass vector below (no second paid run), mirroring
+      # how the TB probe derives both frozen values from one ranked baseline.
+      - name: Run Harness-Bench baseline (vanilla pi + GLM 5.2, same runner as TB)
+        env:
+          OPENROUTER_MANAGEMENT_KEY: ${{ secrets.OPENROUTER_MANAGEMENT_KEY }}
+          ARENA_ACTIVE_BENCHMARK: harness_bench
+          HB_RUN_IMAGE: ${{ steps.image.outputs.tag }}
+        run: |
+          set -euo pipefail
+          node competition/runner.mjs \
+            --type baseline \
+            --author _baseline \
+            --cap-usd "${{ inputs.cap_usd }}"
+
+      # Derive the proposed frozen thresholds for the HB sentinels from the baseline pass
+      # vector. The HB full baseline covers the whole in-scope pool, so BOTH the full
+      # eligibility bar and (for a smoke-scope probe) the 11-task smoke gate come from this
+      # one run. Fail closed on a voided run or an incomplete pass vector.
+      - name: Derive proposed HB frozen thresholds
+        env:
+          ARENA_ACTIVE_BENCHMARK: harness_bench
+          HB_SCOPE: ${{ inputs.scope }}
+        run: |
+          set -euo pipefail
+          node --input-type=module - <<'NODE'
+          import { readdirSync, readFileSync, writeFileSync } from "node:fs";
+          import { join } from "node:path";
+          import { loadConfig, benchmarkSections } from "./competition/scoring/config.mjs";
+
+          const runsDir = "results/runs";
+          const attempts = readdirSync(runsDir)
+            .map((name) => ({ name, match: name.match(/^pr0-hb-baseline-a(\d+)\.json$/) }))
+            .filter(({ match }) => match)
+            .sort((a, b) => Number(b.match[1]) - Number(a.match[1]));
+          if (!attempts.length) throw new Error("HB baseline result JSON was not written.");
+
+          const resultPath = join(runsDir, attempts[0].name);
+          const result = JSON.parse(readFileSync(resultPath, "utf8"));
+          if (result.run_type !== "baseline" || result.validity?.voided) {
+            throw new Error("HB baseline result is missing or voided; refusing to propose thresholds.");
+          }
+          const vector = result.trials?.[0]?.pass_vector;
+          if (!vector) throw new Error("HB baseline result has no task pass vector.");
+
+          // benchmarkSections() honors ARENA_ACTIVE_BENCHMARK=harness_bench (set in env), so
+          // this reads the [harness_bench].smoke set, not TB's.
+          const config = loadConfig();
+          const { smoke } = benchmarkSections(config);
+          const smokeTasks = smoke.tasks ?? [];
+          const missing = smokeTasks.filter((task) => !(task in vector));
+          if (missing.length) {
+            throw new Error(`HB baseline result omitted smoke tasks: ${missing.join(", ")}`);
+          }
+          const smokePassCount = smokeTasks.filter((task) => vector[task]).length;
+          const fullPassCount = result.median_pass_count;
+
+          const calibration = {
+            benchmark: "harness_bench",
+            scope: process.env.HB_SCOPE,
+            baseline_model: config.models.baseline_model,
+            source_result: resultPath,
+            hb_full_baseline_pass_count: fullPassCount,
+            hb_smoke_baseline_pass_count: smokePassCount,
+            // Freeze harness_bench.full.eligibility_bar to the full baseline pass count.
+            proposed_harness_bench_full_eligibility_bar: fullPassCount,
+            // Freeze harness_bench.smoke.gate to baseline-1 (same shape as TB), when the
+            // smoke set was solved at all; -1 stays if the baseline passed no smoke task.
+            proposed_harness_bench_smoke_gate: smokePassCount >= 1 ? smokePassCount - 1 : -1,
+            baseline_billed_usd: result.median_billed_usd,
+          };
+          if (process.env.HB_SCOPE === "smoke" && smokePassCount < 1) {
+            console.warn("WARNING: HB baseline passed no smoke tasks; smoke.gate cannot be frozen off this run.");
+          }
+          writeFileSync("hb-baseline-calibration.json", JSON.stringify(calibration, null, 2) + "\n");
+          console.log(JSON.stringify(calibration, null, 2));
+          NODE
+          {
+            echo "## Harness-Bench baseline calibration"
+            echo
+            echo "Download \`hb-baseline-calibration.json\` from the artifact and use its proposed values"
+            echo "to freeze \`[harness_bench].smoke.gate\` and \`[harness_bench].full.eligibility_bar\` in a"
+            echo "follow-up, reviewable \`competition.toml\` PR."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      # The result is intentionally not pushed to main from a secret-bearing job. It is
+      # retained as immutable workflow evidence for the separately reviewed threshold-freeze PR.
+      - name: Upload HB baseline evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: hb-baseline-probe-${{ github.run_id }}
+          path: |
+            results/runs/pr0-hb-baseline-a*.json
+            hb-baseline-calibration.json
+          if-no-files-found: warn
+          retention-days: 90

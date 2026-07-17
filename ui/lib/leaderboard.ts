@@ -7,6 +7,7 @@ import type { Leaderboard, LeaderRow } from "./arena";
 export type RunLike = {
   run_id: string;
   run_type: string;
+  benchmark?: string | null;
   author: string;
   entry_name?: string | null;
   median_pass_count: number;
@@ -14,9 +15,15 @@ export type RunLike = {
   voided?: boolean;
 };
 
-export function computeLeaderboard(runs: RunLike[], eligibilityBar: number): Leaderboard {
-  const full = runs.filter((r) => r.run_type === "full" && !r.voided);
-  const baseline = runs.find((r) => r.run_type === "baseline");
+export function computeLeaderboard(
+  runs: RunLike[],
+  eligibilityBar: number,
+  benchmark = "terminal_bench",
+): Leaderboard {
+  // Per-benchmark board: default terminal_bench when the field is absent (pre-HB rows).
+  const ofBench = (r: RunLike) => (r.benchmark ?? "terminal_bench") === benchmark;
+  const full = runs.filter((r) => ofBench(r) && r.run_type === "full" && !r.voided);
+  const baseline = runs.find((r) => ofBench(r) && r.run_type === "baseline");
 
   const best = new Map<string, LeaderRow>();
   for (const r of full) {

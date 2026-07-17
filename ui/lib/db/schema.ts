@@ -92,6 +92,9 @@ export const runs = pgTable("runs", {
     onDelete: "cascade",
   }),
   run_type: text("run_type").notNull(), // 'smoke' | 'full' | 'baseline'
+  // Which benchmark produced this run. Absent in pre-HB run files; defaults to
+  // terminal_bench so historical rows and the TB leaderboard are unchanged.
+  benchmark: text("benchmark").notNull().default("terminal_bench"),
   pr: integer("pr"),
   author: text("author").notNull(),
   entry_name: text("entry_name"),

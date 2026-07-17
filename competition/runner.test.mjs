@@ -220,6 +220,27 @@ test("harness_bench run: HB per-task result array flows through the shared pipel
   assert.deepEqual(r.trials[0].pass_vector, {
     "002-exec": true, "005-email-triage": true, "062-k8s-config-audit": false,
   });
+  // The run is tagged harness_bench and its run_id carries the hb- infix, so it never
+  // collides with a TB run for the same PR and never lands on the TB leaderboard.
+  assert.equal(r.benchmark, "harness_bench");
+  assert.equal(r.run_id, "pr3-hb-full-a1");
+});
+
+test("run_id + attempt counters are benchmark-scoped (HB never collides with TB)", () => {
+  const runsDir = mkdtempSync(join(tmpdir(), "runs-bench-"));
+  // TB run ids are byte-identical to the historical scheme.
+  assert.equal(keyName("full", 7, 1), "pr7-full-a1");
+  assert.equal(keyName("full", 7, 1, "terminal_bench"), "pr7-full-a1");
+  // HB inserts an hb- segment.
+  assert.equal(keyName("full", 7, 1, "harness_bench"), "pr7-hb-full-a1");
+  assert.equal(keyName("baseline", 0, 2, "harness_bench"), "pr0-hb-baseline-a2");
+  // A TB run file for the same PR does not advance the HB attempt counter and vice versa.
+  writeFileSync(join(runsDir, "pr7-full-a1.json"), "{}");
+  writeFileSync(join(runsDir, "pr7-full-a2.json"), "{}");
+  writeFileSync(join(runsDir, "pr7-hb-full-a1.json"), "{}");
+  assert.equal(nextAttempt(runsDir, "full", 7), 3);                    // TB: a1,a2 → 3
+  assert.equal(nextAttempt(runsDir, "full", 7, "terminal_bench"), 3);
+  assert.equal(nextAttempt(runsDir, "full", 7, "harness_bench"), 2);   // HB: only a1 → 2
 });
 
 test("per-record allowlist: a real generation off the allowlist voids; clean sets audit trail", async () => {

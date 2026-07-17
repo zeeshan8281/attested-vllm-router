@@ -93,15 +93,25 @@ export function parseResultFor(config) {
   return activeBenchmark(config) === "harness_bench" ? parseHbResult : parseHarborResult;
 }
 
-export const keyName = (type, pr, attempt = 1) => `pr${pr ?? 0}-${type}-a${attempt}`;
+/** Per-benchmark run-id infix. terminal_bench keeps the historical bare `pr<n>-<type>-a<k>`
+ *  scheme (byte-identical run ids, so existing TB run files / DB rows are unchanged);
+ *  harness_bench inserts an `hb-` segment so an HB run alongside TB for the same PR gets a
+ *  DISTINCT run id and file, never colliding with or overwriting the TB run. */
+export function runIdInfix(benchmark) {
+  return benchmark === "harness_bench" ? "hb-" : "";
+}
 
-/** Next attempt number for (type, pr): 1 + the highest existing a<N> among committed
- *  run files. Ensures re-running a PR writes a NEW file instead of overwriting the prior
- *  attempt (M2 — otherwise monthlySpend would only ever see the latest attempt). */
-export function nextAttempt(runsDir, type, pr) {
+export const keyName = (type, pr, attempt = 1, benchmark = "terminal_bench") =>
+  `pr${pr ?? 0}-${runIdInfix(benchmark)}${type}-a${attempt}`;
+
+/** Next attempt number for (benchmark, type, pr): 1 + the highest existing a<N> among
+ *  committed run files. Ensures re-running a PR writes a NEW file instead of overwriting the
+ *  prior attempt (M2 — otherwise monthlySpend would only ever see the latest attempt). Scoped
+ *  by benchmark so HB and TB attempt counters are independent. */
+export function nextAttempt(runsDir, type, pr, benchmark = "terminal_bench") {
   let names;
   try { names = readdirSync(runsDir); } catch { return 1; }
-  const re = new RegExp(`^pr${pr ?? 0}-${type}-a(\\d+)\\.json$`);
+  const re = new RegExp(`^pr${pr ?? 0}-${runIdInfix(benchmark)}${type}-a(\\d+)\\.json$`);
   let max = 0;
   for (const n of names) {
     const m = n.match(re);
@@ -253,11 +263,12 @@ export async function generationIdsFromHarborRun(runDir) {
  */
 export async function runRun({ config, type, pr, author, submission, model, task, taskSet, attempt = 1, baselineCap, deps }) {
   assertRunnable(config, type);
+  const benchmark = activeBenchmark(config);
   const allTasks = deps.allTasks ?? allTaskIds(config);
   const tasks = selectTasks(config, type, allTasks, task, taskSet);
   const { cap, trials: nTrials, capExempt } = planFor(config, type, baselineCap);
   const runModel = model || config.models.baseline_model;
-  const runId = keyName(type, pr, attempt);
+  const runId = keyName(type, pr, attempt, benchmark);
 
   // Budget gate (baseline is cap-exempt, §6.1).
   if (!capExempt) {
@@ -265,7 +276,7 @@ export async function runRun({ config, type, pr, author, submission, model, task
       runs: deps.priorRuns ?? [], author, yyyymm: (deps.now?.() ?? "").slice(0, 7),
       cap: config.budget.author_monthly_usd, runType: type, nextCost: cap,
     });
-    if (!b.allowed) return voidResult({ runId, type, pr, author, reason: b.reason, now: deps.now });
+    if (!b.allowed) return voidResult({ runId, type, pr, author, benchmark, reason: b.reason, now: deps.now });
   }
 
   const { key, hash } = await deps.mint(runId, cap);
@@ -329,7 +340,7 @@ export async function runRun({ config, type, pr, author, submission, model, task
       ? "benchmark-wall-timeout"
       : runFailure ? "run-failed" : "integrity-read-failed";
     return voidResult({
-      runId, type, pr, author, reason, now: deps.now, startedAt: deps.startedAt,
+      runId, type, pr, author, benchmark, reason, now: deps.now, startedAt: deps.startedAt,
       billedUsd: finalStatus?.usage,
       generationIds: gens?.map((g) => g.id).filter(Boolean) ?? runFailure?.generationIds ?? [],
     });
@@ -352,7 +363,7 @@ export async function runRun({ config, type, pr, author, submission, model, task
 
   const offAllowlist = integrity.flags.some((f) => f.type === "off-allowlist" || f.type === "free-variant");
   const result = buildRunResult({
-    runId, runType: type, pr, author,
+    runId, runType: type, pr, author, benchmark,
     entryName: deps.entryName, submissionSha: deps.submissionSha,
     piVersion: config.pi.version, configSha: deps.configSha,
     startedAt: deps.startedAt, finishedAt: deps.now?.(),
@@ -373,12 +384,12 @@ export async function runRun({ config, type, pr, author, submission, model, task
   return result;
 }
 
-function voidResult({ runId, type, pr, author, reason, now, startedAt, billedUsd, generationIds = [] }) {
+function voidResult({ runId, type, pr, author, benchmark, reason, now, startedAt, billedUsd, generationIds = [] }) {
   // A failed/timeout run still consumed real money. Preserve authoritative key
   // usage so monthly budget accounting cannot be bypassed by forcing a void.
   const hasBilledEvidence = Number.isFinite(Number(billedUsd));
   return buildRunResult({
-    runId, runType: type, pr, author, startedAt: startedAt ?? now?.(), finishedAt: now?.(),
+    runId, runType: type, pr, author, benchmark, startedAt: startedAt ?? now?.(), finishedAt: now?.(),
     trials: hasBilledEvidence ? [{
       pass_vector: {}, pass_count: 0, n_errors: 1,
       billed_usd: Number(Number(billedUsd).toFixed(4)), generation_ids: generationIds,
@@ -550,15 +561,17 @@ async function main(argv) {
   const runsDir = join(REPO_ROOT, "results", "runs");
   // Real attempt number so re-running a PR writes a NEW file instead of overwriting the
   // prior attempt (M2). A fixed run_id would let monthlySpend see only the latest attempt.
-  const attempt = nextAttempt(runsDir, type, pr);
-  const outRoot = get("--out", join(REPO_ROOT, "results", "harbor", `${type}-pr${pr ?? 0}-a${attempt}`));
+  // Scoped by the active benchmark so an HB run alongside TB for the same PR is independent.
+  const benchmark = activeBenchmark(config);
+  const attempt = nextAttempt(runsDir, type, pr, benchmark);
+  const outRoot = get("--out", join(REPO_ROOT, "results", "harbor", `${runIdInfix(benchmark)}${type}-pr${pr ?? 0}-a${attempt}`));
 
   // Pick the benchmark backend's live deps. TB drives Harbor; HB spawns the pinned run
   // container on the egress-restricted network. Both share the mint/ledger/integrity seams.
   // The bounded ranked protocol (concurrency / agent-timeout / wall clock) is terminal_bench's
   // [full] tuning; HB manages its own concurrency inside the container.
   const rankedProtocol = type !== "smoke";
-  const backendDeps = activeBenchmark(config) === "harness_bench"
+  const backendDeps = benchmark === "harness_bench"
     ? hbLiveDeps({ mgmt, outRoot, config })
     : liveDeps({
         mgmt,

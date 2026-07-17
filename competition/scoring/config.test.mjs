@@ -101,6 +101,31 @@ test("benchmark selector: defaults to terminal_bench and validates the value", (
   assert.throws(() => assertActiveBenchmark({ benchmark: { active: "nope" } }), /not one of/);
 });
 
+test("ARENA_ACTIVE_BENCHMARK env overrides the committed [benchmark].active", () => {
+  const c = loadConfig(); // committed default is terminal_bench
+  const prior = process.env.ARENA_ACTIVE_BENCHMARK;
+  try {
+    // The HB workflow sets this for its own invocation; TB's committed default is untouched.
+    process.env.ARENA_ACTIVE_BENCHMARK = "harness_bench";
+    assert.equal(activeBenchmark(c), "harness_bench");
+    assert.equal(c.benchmark.active, "terminal_bench"); // config object unchanged
+    assert.equal(assertActiveBenchmark(c), "harness_bench");
+    // The override routes the active-benchmark-derived selectors too (gates, sections).
+    assert.equal(benchmarkSections(c).prefix, "harness_bench.");
+
+    // An empty override is ignored (falls back to the committed default).
+    process.env.ARENA_ACTIVE_BENCHMARK = "";
+    assert.equal(activeBenchmark(c), "terminal_bench");
+
+    // A bogus override fails closed rather than silently scoring the wrong benchmark.
+    process.env.ARENA_ACTIVE_BENCHMARK = "nope";
+    assert.throws(() => assertActiveBenchmark(c), /not one of/);
+  } finally {
+    if (prior === undefined) delete process.env.ARENA_ACTIVE_BENCHMARK;
+    else process.env.ARENA_ACTIVE_BENCHMARK = prior;
+  }
+});
+
 test("harness_bench config round-trips (inactive by default)", () => {
   const c = loadConfig();
   assert.equal(c.harness_bench.runner, "harnessbench.cli");

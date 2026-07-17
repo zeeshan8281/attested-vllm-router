@@ -106,9 +106,17 @@ export function loadConfig(path = join(REPO_ROOT, "competition.toml")) {
 
 const BENCHMARKS = ["terminal_bench", "harness_bench"];
 
-/** Which benchmark scores this season. Defaults to terminal_bench when [benchmark].active
- *  is absent, so pre-selector configs keep working unchanged. */
+/** Which benchmark scores this run. Precedence: the ARENA_ACTIVE_BENCHMARK env override,
+ *  then [benchmark].active, then terminal_bench (so pre-selector configs keep working).
+ *
+ *  The env override is how HB runs *alongside* TB on the SAME runner without editing the
+ *  committed competition.toml: an opt-in HB workflow sets ARENA_ACTIVE_BENCHMARK=harness_bench
+ *  for its own invocation, while the committed default (and every TB workflow) stays
+ *  terminal_bench. An unknown value is rejected by assertActiveBenchmark (fail closed) rather
+ *  than silently scoring the wrong benchmark. */
 export function activeBenchmark(config) {
+  const override = process.env.ARENA_ACTIVE_BENCHMARK;
+  if (override != null && override !== "") return override;
   return config?.benchmark?.active ?? "terminal_bench";
 }
 

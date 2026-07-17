@@ -10,12 +10,12 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { leaderboardEntry, rankLeaderboard } from "./score.mjs";
 import { readRuns } from "./budget.mjs";
-import { loadConfig } from "./config.mjs";
+import { loadConfig, activeBenchmark } from "./config.mjs";
 
 const REPO_ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 
 /** Assemble a §7.1 run result. `trials`: [{ pass_vector, pass_count, billed_usd, generation_ids, ... }]. */
-export function buildRunResult({ runId, runType, pr, author, entryName, submissionSha, piVersion, configSha, startedAt, finishedAt, trials, validity, anomalyFlags = [] }) {
+export function buildRunResult({ runId, runType, pr, author, benchmark, entryName, submissionSha, piVersion, configSha, startedAt, finishedAt, trials, validity, anomalyFlags = [] }) {
   const passCounts = trials.map((t) => t.pass_count);
   const costs = trials.map((t) => t.billed_usd);
   const median = (xs) => { const s = [...xs].sort((a, b) => a - b); const n = s.length; return n ? (n % 2 ? s[(n - 1) / 2] : (s[n / 2 - 1] + s[n / 2]) / 2) : 0; };
@@ -23,6 +23,9 @@ export function buildRunResult({ runId, runType, pr, author, entryName, submissi
     schema_version: 1,
     run_id: runId,
     run_type: runType,
+    // Which benchmark produced this run. Absent in pre-HB run files; default to
+    // terminal_bench so historical TB runs (and their leaderboard) are unchanged.
+    benchmark: benchmark ?? "terminal_bench",
     pr, author,
     entry_name: entryName,
     submission_sha: submissionSha,
@@ -79,10 +82,15 @@ export function verifyRun(result) {
  * Build the leaderboard object from run objects (spec §7.2): full, non-void runs only;
  * one row per author = their lowest-cost eligible run; rank cheapest-first; below-bar
  * runs listed separately; baseline pinned.
+ *
+ * The board is per-benchmark: only runs of `benchmark` (default terminal_bench when the
+ * field is absent, so pre-HB TB runs still count) are considered. An HB run committed
+ * alongside TB is a SEPARATE datapoint and never ranks against TB.
  */
-export function generateLeaderboard(runs, { eligibilityBar }) {
-  const full = runs.filter((r) => r.run_type === "full" && !r.validity?.voided);
-  const baseline = runs.find((r) => r.run_type === "baseline");
+export function generateLeaderboard(runs, { eligibilityBar, benchmark = "terminal_bench" }) {
+  const ofBench = (r) => (r.benchmark ?? "terminal_bench") === benchmark;
+  const full = runs.filter((r) => ofBench(r) && r.run_type === "full" && !r.validity?.voided);
+  const baseline = runs.find((r) => ofBench(r) && r.run_type === "baseline");
 
   const bestByAuthor = new Map();
   for (const r of full) {
@@ -127,9 +135,24 @@ function main(argv) {
   }
   const runsDir = get("--runs", join(REPO_ROOT, "results", "runs"));
   const barArg = get("--bar", null);
-  const bar = barArg != null ? Number(barArg) : loadConfig().full.eligibility_bar;
-  const out = get("--out", join(REPO_ROOT, "results", "leaderboard.json"));
-  const lb = generateLeaderboard(readRuns(runsDir), { eligibilityBar: bar });
+  const config = loadConfig();
+  // Which board to build. Defaults to the active benchmark (ARENA_ACTIVE_BENCHMARK or the
+  // committed [benchmark].active); --benchmark overrides so both boards can be regenerated
+  // from one runs/ history. terminal_bench keeps the historical leaderboard.json filename;
+  // harness_bench writes a sibling leaderboard.harness_bench.json so HB is a separate datapoint.
+  const benchmark = get("--benchmark", activeBenchmark(config));
+  // Sections for THIS board's benchmark (not necessarily the active one, since --benchmark
+  // may target the other board). Read the tables directly to stay independent of the
+  // ARENA_ACTIVE_BENCHMARK env used by benchmarkSections().
+  const fullSection = benchmark === "harness_bench"
+    ? (config?.harness_bench?.full ?? {})
+    : (config?.full ?? {});
+  const bar = barArg != null ? Number(barArg) : fullSection.eligibility_bar;
+  const defaultOut = benchmark === "terminal_bench"
+    ? join(REPO_ROOT, "results", "leaderboard.json")
+    : join(REPO_ROOT, "results", `leaderboard.${benchmark}.json`);
+  const out = get("--out", defaultOut);
+  const lb = generateLeaderboard(readRuns(runsDir), { eligibilityBar: bar, benchmark });
   mkdirSync(dirname(out), { recursive: true });
   writeFileSync(out, JSON.stringify(lb, null, 2) + "\n");
   console.log(`[results] leaderboard → ${out} (${lb.ranked.length} ranked, ${lb.below_bar.length} below bar)`);

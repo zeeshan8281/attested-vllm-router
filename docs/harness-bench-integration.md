@@ -393,3 +393,86 @@ offloading). Decisions:
 The adapter and cost-integrity blockers the original survey cited do not hold. With scoring
 (D5) and sandboxing (D7–D10) now decided, the remaining build is: the runner backend seam
 (§4.4), the pinned HB container image (§5.1), and the dependency/oracle audit.
+
+## 8. Running alongside TerminalBench (opt-in) — operations
+
+HB is a **second, opt-in datapoint**: it does not replace TB and is not auto-triggered on
+every PR. The TB path (`checks` → `smoke.yml` → `full-run.yml`) is unchanged. A maintainer
+opts a submission into HB, which runs on the **same** eval runner, the **same**
+`competition/runner.mjs`, and the **same** mint→run→ledger→integrity pipeline as TB.
+
+### 8.1 Selecting HB per-invocation (implemented)
+
+`activeBenchmark()` honors an `ARENA_ACTIVE_BENCHMARK` env override
+(`terminal_bench`|`harness_bench`) above the committed `[benchmark].active`. The HB workflows
+set `ARENA_ACTIVE_BENCHMARK=harness_bench` for their own invocation only, so the committed
+default (and every TB workflow) stays `terminal_bench`. An unknown value fails closed
+(`assertActiveBenchmark`).
+
+### 8.2 Separate datapoint, never mixed with TB (implemented)
+
+Run records now carry a `benchmark` field (defaulting to `terminal_bench` for pre-HB files),
+and HB run ids get an `hb-` infix (`pr<n>-hb-<type>-a<k>`) so an HB run alongside TB for the
+same PR never collides on the run-id namespace or the attempt counter. The leaderboard is
+per-benchmark (`generateLeaderboard`/`computeLeaderboard` filter on `benchmark`), and HB
+regenerates a **separate** `results/leaderboard.harness_bench.json`
+(`results.mjs leaderboard --benchmark harness_bench`). The DB `runs.benchmark` column keeps HB
+rows distinct. Net effect: an HB run is an additional datapoint that can never rank against or
+undercut the TB board.
+
+### 8.3 Workflows (implemented)
+
+- `.github/workflows/hb-baseline-probe.yml` — maintainer-dispatch, trusted, budget-exempt HB
+  calibration on the eval box. Builds the pinned image (checksum-gated), runs the HB baseline
+  (vanilla pi + GLM 5.2), and derives the proposed freeze values for
+  `harness_bench.smoke.gate` and `harness_bench.full.eligibility_bar`. This is the FIRST HB
+  workflow to run — `assertRunnable` refuses every non-baseline HB run while those sentinels
+  are `-1`. It also exercises the pi→usage-proxy→squid→OpenRouter path + ledger reconciliation.
+- `.github/workflows/hb-run.yml` — maintainer-dispatch opt-in HB evaluation of a gated
+  submission (same PR gate as `full-run.yml`), running the HB smoke gate then the HB full run,
+  committing `pr<n>-hb-*` results, regenerating the HB board, and syncing to the DB.
+
+### 8.4 Live items still requiring the eval box (the PR's "not included") — runbook
+
+These are runtime/ops validations that need the self-hosted box, a funded management key, and
+real spend; they cannot run in unit CI.
+
+1. **HB baseline probe → freeze sentinels + recalibrate caps.**
+   Dispatch `hb-baseline-probe.yml` (confirm=true, choose `cap_usd`, `scope=full`). Download
+   the `hb-baseline-calibration.json` artifact. Open a follow-up `competition.toml` PR that
+   sets `[harness_bench.smoke].gate = proposed_harness_bench_smoke_gate` and
+   `[harness_bench.full].eligibility_bar = proposed_harness_bench_full_eligibility_bar`, and
+   recalibrate `[harness_bench].{smoke,full}.cap_usd` against `baseline_billed_usd` (HB
+   per-run est. $8–22, survey §11). Until this lands, `pendingTbd` keeps HB non-baseline runs
+   blocked (fail-closed).
+
+2. **Egress test + keyed smoke on the eval box.**
+   Build the image, bring up `infra/docker-compose.yml`, then
+   `HB_RUN_IMAGE=arena-hb-run:<tag> infra/runner/hb-egress-test.sh` (asserts: no off-box route
+   when the proxy is bypassed; squid DENIES a non-allowlisted host; squid ALLOWS
+   `openrouter.ai`). Then a keyed smoke: dispatch `hb-run.yml` (or run `runner.mjs --type
+   smoke` with `ARENA_ACTIVE_BENCHMARK=harness_bench` + `HB_RUN_IMAGE`) and confirm the ledger
+   billed the run and integrity passed (`byok==0`, per-record allowlist).
+
+3. **Per-task oracle-reachability spot check.**
+   Run `python3 infra/runner/hb-oracle-reachability.py` (static triage over the vendored
+   checkout). It buckets the 104 in-scope oracles:
+   - **BINARY_SUM** — sum of passed binary-check weights (or `1.0 if ok else 0.0`); reaches
+     1.0 when every check passes. Low risk.
+   - **CONTINUOUS** — the score folds a continuous sub-score (e.g. `csv_score * weight`,
+     ratios, `>=0.75` scaled contributions). 1.0 is reachable only if the sub-scorer maxes
+     out for a correct solve — **verify with a known-correct solution.**
+   - **CAPPED** — an *unconditional* `min(total, <1.0)` on the main path; 1.0 is unreachable
+     (current checkout: 0 — all sub-1.0 caps are guarded penalty branches a correct solve
+     avoids).
+   - **UNKNOWN** — an unrecognized score shape (current checkout: 2 — `011-code-debug`,
+     `016-code-repair-pytest`); review by hand.
+   For each CONTINUOUS/UNKNOWN task, drive the oracle with a fully-correct workspace and assert
+   `outcome_score >= 1 - 1e-4`. Any task that cannot reach 1.0 is uninformative under
+   oracle-only scoring (the parser fails it closed) — drop it from `hb-task-ids.txt` or special
+   case it. Re-run the triage whenever the pinned HB checkout is bumped.
+
+4. **Wire the HB board into the UI** (optional follow-up): the pipeline emits
+   `results/leaderboard.harness_bench.json`; surfacing it in the web UI as a second table is a
+   UI-only change (the DB `benchmark` column and `computeLeaderboard(runs, bar, "harness_bench")`
+   already support it).

@@ -41,6 +41,7 @@ function runRow(j: any) {
     run_id: j.run_id,
     submission_id: submissionId({ pr: j.pr, author: j.author }),
     run_type: j.run_type,
+    benchmark: j.benchmark ?? "terminal_bench",
     pr: j.pr == null ? null : Number.isNaN(Number(j.pr)) ? null : Number(j.pr),
     author: j.author,
     entry_name: j.entry_name ?? null,
