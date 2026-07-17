@@ -61,15 +61,20 @@ jobs:
           git diff "${BASE}"...HEAD > "$RUNNER_TEMP/pr.diff"
           HAS_SUBMISSION=false
           HAS_OTHER=false
+          HAS_AGENT=false
           while IFS= read -r FILE; do
             if [[ "$FILE" == submissions/* ]]; then
               HAS_SUBMISSION=true
             else
               HAS_OTHER=true
             fi
+            if [[ "$FILE" == agent/* ]]; then
+              HAS_AGENT=true
+            fi
           done < <(git diff --name-only "${BASE}"...HEAD)
           echo "has_submission=$HAS_SUBMISSION" >> "$GITHUB_OUTPUT"
           echo "has_other=$HAS_OTHER" >> "$GITHUB_OUTPUT"
+          echo "has_agent=$HAS_AGENT" >> "$GITHUB_OUTPUT"
 
       # Any PR touching submissions/ is a participant PR, including an OWNER's.
       # Path containment therefore has no association-based bypass: a submission
@@ -131,6 +136,27 @@ jobs:
             competition/scoring/*.test.mjs \
             kit/*.test.mjs \
             web/render.test.mjs
+
+      # The pi↔Harbor adapter (agent/, WP2) is the one Python component. Its
+      # offline pytest suite (agent/test_pi_agent.py) covers the run-command
+      # shape, model parsing, echo/raw modes, and the vendored-install checksum
+      # gate. Run it only when the PR touches agent/** (path-containment keeps
+      # submissions out of agent/, so this is maintainer-only in practice), and
+      # install the real harbor==0.18.0 so the adapter's imports are exercised
+      # against the actual API rather than a stub.
+      - name: Set up Python
+        if: ${{ steps.paths.outputs.has_agent == 'true' }}
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Agent adapter pytest suite
+        if: ${{ steps.paths.outputs.has_agent == 'true' }}
+        working-directory: agent
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e ".[dev]"
+          pytest
 
       # Untrusted authors (CONTRIBUTOR / FIRST_TIME_CONTRIBUTOR / NONE) may only
       # open submission PRs; a non-submission PR from them is rejected.
