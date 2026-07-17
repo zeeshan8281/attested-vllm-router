@@ -189,8 +189,9 @@ Two separate proxies come up as part of `docker compose up -d` (§3):
   (§6.4). Its allowlist stays limited to inference and task setup.
 - `arena-runner-squid` is reachable only from the runner's separate internal
   network. It permits the GitHub Actions endpoints required for release assets,
-  log upload, and artifact storage, plus `openrouter.ai` for trusted
-  key-management requests; tasks cannot reach it.
+  log upload, and artifact storage, plus `raw.githubusercontent.com` for
+  Harbor's trusted registry fetch and `openrouter.ai` for key-management
+  requests; tasks cannot reach it.
 
 - Config: `infra/squid/squid.conf` (CONNECT-hostname allowlist; seed list per
   §6.4, WP7 finalizes it via a log-only run over all 89 tasks).
