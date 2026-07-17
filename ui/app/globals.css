@@ -1,7 +1,7 @@
 /*
  * AutoRouter Arena — theme
- * Built on the EigenCloud Design System (@layr-labs/eigen-design).
- * Source: colors_and_type.css from the EigenCloud design skill.
+ * Built on the Eigen Labs Design System (@layr-labs/eigen-design).
+ * Source: colors_and_type.css from the Eigen Labs design skill.
  */
 @font-face {
   font-family: "ABC Repro Variable";
@@ -15,7 +15,7 @@
   /* Colors — core */
   --color-background: #ffffff;
   --color-foreground: #0a0a0a;
-  --color-primary: #1a0c6d;              /* EigenCloud indigo */
+  --color-primary: #1a0c6d;              /* Eigen Labs indigo */
   --color-primary-foreground: #fafafa;
   --color-secondary: #f5f5f5;
   --color-secondary-foreground: #171717;
@@ -292,7 +292,7 @@ table.board .num, table.board th.num { text-align: right; font-family: var(--fon
   display: flex; align-items: center; gap: 16px; flex-wrap: wrap;
   font-size: 13px; color: var(--color-muted-foreground);
 }
-.site-footer__inner img { height: 20px; opacity: 0.8; }
+.site-footer__inner img { height: 18px; opacity: 0.75; filter: invert(1); } /* white wordmark → dark on light footer */
 .site-footer__links { margin-left: auto; display: flex; gap: 18px; }
 
 @media (max-width: 720px) {
