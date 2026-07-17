@@ -394,3 +394,6 @@ table.board .num, table.board th.num { text-align: right; font-family: var(--fon
 .statcard { flex: 1; min-width: 120px; border: 1px solid var(--border); border-radius: var(--radius-lg); padding: 12px 14px; background: var(--card); }
 .statcard__n { display: block; font-family: var(--font-heading); font-size: 26px; font-weight: 700; }
 .statcard__l { display: block; color: var(--muted-foreground); font-size: 12px; margin-top: 2px; }
+
+.heatmap tbody tr:hover { background: var(--secondary); }
+.heatmap tbody tr.hm-unsolved:hover { background: rgba(220,38,38,.1); }
