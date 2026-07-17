@@ -15,6 +15,11 @@ export default function HowItWorks() {
           <h3>Tune the harness</h3>
           <p>Add skills, profiles, config — anything but the model source — to solve the 89 Terminal-Bench tasks your way.</p>
         </div>
+        <div className="hiw__step">
+          <span className="hiw__n">3</span>
+          <h3>Cheapest wins</h3>
+          <p>Match the GLM&nbsp;5.2 baseline&apos;s pass count, then the fewest billed OpenRouter dollars takes the top spot.</p>
+        </div>
       </div>
     </section>
   );
