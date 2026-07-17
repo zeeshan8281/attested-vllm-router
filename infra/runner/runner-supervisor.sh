@@ -48,7 +48,9 @@ mint_runner_token() {
 }
 
 cd "$HARNESS_ARENA_DIR"
-"${compose[@]}" up -d squid runner-squid
+# Proxy configs are bind-mounted files. A git update can replace their inodes,
+# so force recreation is required for running containers to see new configs.
+"${compose[@]}" up -d --force-recreate squid runner-squid
 wait_for_proxy arena-squid
 wait_for_proxy arena-runner-squid
 

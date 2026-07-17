@@ -115,6 +115,9 @@ services:
       HTTPS_PROXY: "http://runner-squid:3128"
       http_proxy: "http://runner-squid:3128"
       https_proxy: "http://runner-squid:3128"
+      # Node's built-in fetch ignores proxy variables unless this opt-in is set.
+      # runner.mjs uses fetch to mint, inspect, and delete capped OpenRouter keys.
+      NODE_OPTIONS: "--use-env-proxy"
       # Never proxy on-box/loopback traffic (Docker socket peers, proxy itself).
       NO_PROXY: "localhost,127.0.0.1,runner-squid,::1"
       no_proxy: "localhost,127.0.0.1,runner-squid,::1"

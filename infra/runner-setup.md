@@ -120,8 +120,9 @@ label and is idle.
 Changes to the Harbor compose templates are baked into `arena-eval-runner:v1`.
 After merging a proxy-topology update, refresh the checkout on the evaluation
 box, rebuild that image, create both proxy log directories, then restart the
-supervisor. The supervisor starts both proxies and waits for their health checks
-before registering a new ephemeral runner.
+supervisor. The supervisor force-recreates both proxies (a git update can
+replace a bind-mounted config inode), waits for their health checks, and then
+registers a new ephemeral runner.
 
 ```bash
 cd /opt/harness-arena
@@ -188,7 +189,8 @@ Two separate proxies come up as part of `docker compose up -d` (§3):
   (§6.4). Its allowlist stays limited to inference and task setup.
 - `arena-runner-squid` is reachable only from the runner's separate internal
   network. It permits the GitHub Actions endpoints required for release assets,
-  log upload, and artifact storage; tasks cannot reach it.
+  log upload, and artifact storage, plus `openrouter.ai` for trusted
+  key-management requests; tasks cannot reach it.
 
 - Config: `infra/squid/squid.conf` (CONNECT-hostname allowlist; seed list per
   §6.4, WP7 finalizes it via a log-only run over all 89 tasks).
