@@ -50,6 +50,10 @@ export default async function Home() {
             <span className="legend"><i className="dot pass" /> qualified <i className="dot fail" /> below bar · dashed line = efficient frontier</span>
           </div>
           <Frontier lb={lb} />
+          <p className="fr-caption">
+            The ◆ marks the GLM&nbsp;5.2 baseline. The dashed line is the efficient frontier — the
+            cheapest harness at each pass count. Anything down and to the right of it is a better deal.
+          </p>
         </section>
       )}
 
