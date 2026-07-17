@@ -17,7 +17,8 @@ export default function Heatmap({ hm }: { hm: HeatmapData }) {
             <th className="hm-rate">pass&nbsp;rate</th>
             {hm.submissions.map((s) => (
               <th key={s.key} className="hm-col" title={`${s.participant} — ${s.passed} passed`}>
-                <span>{s.participant}</span>
+                <span className="hm-colname">{s.participant}</span>
+                <span className="hm-colpass">{s.passed}✓</span>
               </th>
             ))}
           </tr>
