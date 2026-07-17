@@ -135,9 +135,10 @@ services:
       # host's Docker daemon — which is why the `internal`/`egress` networks are
       # created here with stable names Harbor can attach to.
       - /var/run/docker.sock:/var/run/docker.sock
-      # Persistent Docker image cache lives on the host daemon (NVMe); the
-      # pre-pull script (runner-setup.md) warms the 89 pinned images once.
-      - runner-work:/actions-runner/_work
+      # Harbor passes absolute result/log paths to that host daemon for task
+      # bind mounts. This MUST be a host bind mount (not a Docker volume), so
+      # the runner and sibling task containers resolve the same filesystem path.
+      - ${HARNESS_ARENA_WORK_DIR:-/var/lib/harness-arena/runner-work}:/actions-runner/_work
     networks:
       # SEC C2c: internal-only. The runner egresses solely via runner-squid (see the
       # HTTP(S)_PROXY env above); it has NO direct bridge to the internet, so a
@@ -167,6 +168,3 @@ networks:
   egress:
     name: arena-egress
     driver: bridge
-
-volumes:
-  runner-work:

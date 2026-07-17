@@ -11,6 +11,8 @@ set -Eeuo pipefail
 : "${GH_REPO_URL:?set GH_REPO_URL}"
 : "${GH_REGISTRATION_TOKEN_PARAMETER:?set GH_REGISTRATION_TOKEN_PARAMETER}"
 : "${HARNESS_ARENA_DIR:?set HARNESS_ARENA_DIR}"
+: "${HARNESS_ARENA_WORK_DIR:=/var/lib/harness-arena/runner-work}"
+export HARNESS_ARENA_WORK_DIR
 
 compose=(docker compose -f "$HARNESS_ARENA_DIR/infra/docker-compose.yml")
 
@@ -48,6 +50,10 @@ mint_runner_token() {
 }
 
 cd "$HARNESS_ARENA_DIR"
+# Harbor task containers are siblings of the runner because it uses the host
+# Docker socket. Its result/log bind-mount sources therefore must exist at the
+# same absolute path on the host and inside the runner.
+install -d -m 0755 "$HARNESS_ARENA_WORK_DIR"
 # Proxy configs are bind-mounted files. A git update can replace their inodes,
 # so force recreation is required for running containers to see new configs.
 "${compose[@]}" up -d --force-recreate squid runner-squid
