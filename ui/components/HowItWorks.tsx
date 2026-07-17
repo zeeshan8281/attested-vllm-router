@@ -10,6 +10,11 @@ export default function HowItWorks() {
           <h3>Same agent for everyone</h3>
           <p>Every entry runs a vanilla <code>pi</code> CLI on OpenRouter. The model isn&apos;t the variable — the harness is.</p>
         </div>
+        <div className="hiw__step">
+          <span className="hiw__n">2</span>
+          <h3>Tune the harness</h3>
+          <p>Add skills, profiles, config — anything but the model source — to solve the 89 Terminal-Bench tasks your way.</p>
+        </div>
       </div>
     </section>
   );
