@@ -321,7 +321,7 @@ table.board .num, table.board th.num { text-align: right; font-family: var(--fon
 
 /* ── submission-detail v2 (stronger, readable) ── */
 .taskbar__summary { font-size: 14px; margin-bottom: 10px; display: flex; align-items: center; gap: 10px; }
-.legend { margin-left: auto; color: var(--muted-foreground); font-size: 12px; display: inline-flex; align-items: center; gap: 6px; }
+.legend { margin-left: auto; color: var(--color-muted-foreground); font-size: 12px; display: inline-flex; align-items: center; gap: 6px; }
 .legend .dot { width: 10px; height: 10px; border-radius: 3px; display: inline-block; }
 .dot.pass, .stackbar__seg.pass { background: #16a34a; }
 .dot.fail, .stackbar__seg.fail { background: #dc2626; }
@@ -338,21 +338,21 @@ table.board .num, table.board th.num { text-align: right; font-family: var(--fon
 .taskdetail__links { font-size: 13px; }
 .usage { width: 100%; border-collapse: collapse; margin: 8px 0; }
 .usage th, .usage td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--color-border); font-size: 13px; }
-.usage th { color: var(--muted-foreground); font-weight: 600; font-size: 11px; text-transform: uppercase; letter-spacing: .03em; }
+.usage th { color: var(--color-muted-foreground); font-weight: 600; font-size: 11px; text-transform: uppercase; letter-spacing: .03em; }
 .usage td.num, .usage th.num { text-align: right; font-variant-numeric: tabular-nums; font-family: var(--font-mono); }
 .usage code { font-size: 12px; }
 .harness { border: 1px solid var(--color-border); border-radius: var(--radius-lg); overflow: hidden; }
 .harness__file + .harness__file { border-top: 1px solid var(--color-border); }
 .harness__name { width: 100%; text-align: left; background: none; border: 0; padding: 10px 14px; cursor: pointer; display: flex; align-items: center; gap: 8px; font-family: var(--font-mono); font-size: 13px; }
 .harness__name:hover { background: var(--color-secondary); }
-.harness__chev { color: var(--muted-foreground); }
-.harness__lang { margin-left: auto; font-size: 11px; color: var(--muted-foreground); text-transform: uppercase; }
+.harness__chev { color: var(--color-muted-foreground); }
+.harness__lang { margin-left: auto; font-size: 11px; color: var(--color-muted-foreground); text-transform: uppercase; }
 .harness__code { margin: 0; padding: 14px; background: #0d1117; color: #e6edf3; font-family: var(--font-mono); font-size: 12px; line-height: 1.55; overflow-x: auto; white-space: pre; }
 
 /* ── real bar chart ── */
 .barchart { width: 100%; height: auto; display: block; margin: 8px 0 4px; font-family: var(--font-mono); }
-.bc-axis { font-size: 9px; fill: var(--muted-foreground); }
-.bc-x { font-size: 8.5px; fill: var(--muted-foreground); }
+.bc-axis { font-size: 9px; fill: var(--color-muted-foreground); }
+.bc-x { font-size: 8.5px; fill: var(--color-muted-foreground); }
 .bc-x.sel { fill: var(--foreground); font-weight: 700; }
 .bc-bar:hover rect[rx] { opacity: 1; }
 
@@ -372,7 +372,7 @@ table.board .num, table.board th.num { text-align: right; font-family: var(--fon
 .heatmap { overflow-x: auto; border: 1px solid var(--color-border); border-radius: var(--radius-lg); }
 .heatmap table { border-collapse: collapse; font-size: 12px; }
 .heatmap th, .heatmap td { padding: 3px 6px; white-space: nowrap; }
-.heatmap thead th { position: sticky; top: 0; background: var(--card); color: var(--muted-foreground); font-weight: 600; font-size: 11px; border-bottom: 1px solid var(--color-border); }
+.heatmap thead th { position: sticky; top: 0; background: var(--card); color: var(--color-muted-foreground); font-weight: 600; font-size: 11px; border-bottom: 1px solid var(--color-border); }
 .heatmap th.hm-col { text-align: left; }
 .heatmap th.hm-col span { display: inline-block; max-width: 84px; overflow: hidden; text-overflow: ellipsis; }
 .hm-task { font-family: var(--font-mono); text-align: left; position: sticky; left: 0; background: var(--background); }
@@ -380,8 +380,8 @@ table.board .num, table.board th.num { text-align: right; font-family: var(--fon
 .hm-task a:hover { color: var(--primary); }
 .hm-rate { width: 92px; }
 .hm-ratebar { display: inline-block; width: 46px; height: 7px; background: var(--color-secondary); border-radius: 999px; overflow: hidden; vertical-align: middle; }
-.hm-ratebar span { display: block; height: 100%; background: var(--muted-foreground); }
-.hm-ratenum { margin-left: 6px; color: var(--muted-foreground); font-variant-numeric: tabular-nums; }
+.hm-ratebar span { display: block; height: 100%; background: var(--color-muted-foreground); }
+.hm-ratenum { margin-left: 6px; color: var(--color-muted-foreground); font-variant-numeric: tabular-nums; }
 .hm-c { text-align: center; }
 .hm-cell { display: inline-block; width: 16px; height: 16px; border-radius: 3px; }
 .hm-cell.pass { background: #16a34a; }
@@ -389,7 +389,7 @@ table.board .num, table.board th.num { text-align: right; font-family: var(--fon
 .hm-cell.none { background: var(--color-secondary); }
 .hm-c a:hover .hm-cell { outline: 2px solid var(--foreground); }
 
-.hm-legend { display: inline-flex; align-items: center; gap: 6px; margin-left: 12px; font-size: 12px; color: var(--muted-foreground); }
+.hm-legend { display: inline-flex; align-items: center; gap: 6px; margin-left: 12px; font-size: 12px; color: var(--color-muted-foreground); }
 .hm-legend .hm-cell { width: 12px; height: 12px; }
 
 .fr-best { font-size: 10px; fill: #16a34a; font-weight: 700; font-family: var(--font-mono); }
@@ -404,7 +404,7 @@ table.board .num, table.board th.num { text-align: right; font-family: var(--fon
 .statcards { display: flex; gap: 12px; flex-wrap: wrap; margin: 4px 0 20px; }
 .statcard { flex: 1; min-width: 120px; border: 1px solid var(--color-border); border-radius: var(--radius-lg); padding: 12px 14px; background: var(--color-card); }
 .statcard__n { display: block; font-family: var(--font-heading); font-size: 26px; font-weight: 700; }
-.statcard__l { display: block; color: var(--muted-foreground); font-size: 12px; margin-top: 2px; }
+.statcard__l { display: block; color: var(--color-muted-foreground); font-size: 12px; margin-top: 2px; }
 
 .heatmap tbody tr:hover { background: var(--color-secondary); }
 .heatmap tbody tr.hm-unsolved:hover { background: rgba(220,38,38,.1); }
