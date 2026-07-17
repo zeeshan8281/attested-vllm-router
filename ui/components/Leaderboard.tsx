@@ -29,6 +29,7 @@ export default function Leaderboard({ rows }: { rows: LeaderRow[] }) {
             <th>Participant</th>
             <th className="num">Passed</th>
             <th className="num">Billed cost</th>
+            <th className="num">$/passed</th>
           </tr>
         </thead>
         <tbody>
@@ -58,6 +59,7 @@ export default function Leaderboard({ rows }: { rows: LeaderRow[] }) {
                 </td>
                 <td className="num metric-strong">{e.pass}</td>
                 <td className="num metric-strong">{usd(e.cost_usd)}</td>
+                <td className="num muted">{usd(e.cost_usd / Math.max(e.pass, 1))}</td>
               </tr>
             );
           })}

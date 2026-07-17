@@ -380,3 +380,24 @@ table.board .num, table.board th.num { text-align: right; font-family: var(--fon
 
 .hm-legend { display: inline-flex; align-items: center; gap: 6px; margin-left: 12px; font-size: 12px; color: var(--muted-foreground); }
 .hm-legend .hm-cell { width: 12px; height: 12px; }
+
+.fr-best { font-size: 10px; fill: #16a34a; font-weight: 700; font-family: var(--font-mono); }
+
+.hm-colname { display: block; max-width: 84px; overflow: hidden; text-overflow: ellipsis; }
+.hm-colpass { display: block; color: var(--ok); font-weight: 700; font-variant-numeric: tabular-nums; }
+
+.hm-unsolved { background: rgba(220,38,38,.055); }
+.hm-unsolved .hm-task a { color: var(--destructive); }
+.hm-allsolved { background: rgba(22,163,74,.05); }
+
+.statcards { display: flex; gap: 12px; flex-wrap: wrap; margin: 4px 0 20px; }
+.statcard { flex: 1; min-width: 120px; border: 1px solid var(--border); border-radius: var(--radius-lg); padding: 12px 14px; background: var(--card); }
+.statcard__n { display: block; font-family: var(--font-heading); font-size: 26px; font-weight: 700; }
+.statcard__l { display: block; color: var(--muted-foreground); font-size: 12px; margin-top: 2px; }
+
+.heatmap tbody tr:hover { background: var(--secondary); }
+.heatmap tbody tr.hm-unsolved:hover { background: rgba(220,38,38,.1); }
+
+.hm-controls { display: flex; align-items: center; gap: 8px; margin: 4px 0 8px; font-size: 12px; }
+.hm-sort { border: 1px solid var(--border); background: var(--card); border-radius: 999px; padding: 3px 10px; cursor: pointer; font-size: 12px; }
+.hm-sort.on { background: var(--foreground); color: var(--background); border-color: var(--foreground); }

@@ -47,11 +47,15 @@ export default function Frontier({ lb }: { lb: Leaderboard }) {
       <line x1={sx(lb.eligibility_bar)} y1={PT} x2={sx(lb.eligibility_bar)} y2={PT + CH} stroke="var(--muted-foreground)" strokeDasharray="4 4" />
       <text x={sx(lb.eligibility_bar) + 4} y={PT + 12} className="fr-axis">bar {lb.eligibility_bar}</text>
 
-      {/* frontier line */}
+      {/* frontier line + rings on the efficient points */}
       {frontier.length > 1 && (
         <polyline fill="none" stroke="#16a34a" strokeWidth="2" strokeDasharray="6 4"
           points={frontier.map((e) => `${sx(e.pass)},${sy(e.cost_usd)}`).join(" ")} />
       )}
+      {frontier.map((e) => (
+        <circle key={"fr" + (e.run_id ?? e.participant)} cx={sx(e.pass)} cy={sy(e.cost_usd)} r="10"
+          fill="none" stroke="#16a34a" strokeWidth="1.5" opacity="0.55" />
+      ))}
 
       {/* baseline marker */}
       {lb.baseline && (
@@ -66,10 +70,17 @@ export default function Frontier({ lb }: { lb: Leaderboard }) {
         <g key={e.run_id ?? e.participant} style={{ cursor: e.run_id ? "pointer" : "default" }}
           onClick={() => e.run_id && router.push(`/run/${e.run_id}`)}>
           <circle cx={sx(e.pass)} cy={sy(e.cost_usd)} r="6" fill={e.qualified ? "#16a34a" : "#dc2626"} opacity="0.85" stroke="#fff" strokeWidth="1.5">
-            <title>{e.participant} — {e.pass} passed · {usd(e.cost_usd)}{e.qualified ? "" : " (below bar)"}</title>
+            <title>{e.participant} — {e.pass} passed · {usd(e.cost_usd)} · {usd(e.cost_usd / Math.max(e.pass, 1))}/task{e.qualified ? "" : " · below bar"}</title>
           </circle>
         </g>
       ))}
+
+      {/* best value = cheapest qualifying entry */}
+      {lb.ranked[0] && (
+        <text x={sx(lb.ranked[0].pass)} y={sy(lb.ranked[0].cost_usd) + 20} textAnchor="middle" className="fr-best">
+          ★ best value · {lb.ranked[0].participant}
+        </text>
+      )}
     </svg>
   );
 }
