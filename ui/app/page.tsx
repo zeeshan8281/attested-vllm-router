@@ -28,7 +28,11 @@ export default async function Home() {
       {lb?.baseline && (
         <p className="muted" style={{ marginBottom: 16 }}>
           Baseline (vanilla pi + GLM 5.2): <b>{lb.baseline.pass}</b> passed at{" "}
-          <b>${lb.baseline.cost_usd.toFixed(4)}</b> · eligibility bar <b>{lb.eligibility_bar}</b> passed.
+          <b>${lb.baseline.cost_usd.toFixed(4)}</b> ·{" "}
+          <span title="Minimum tasks you must pass to qualify for the leaderboard — frozen at the baseline's pass count." style={{ borderBottom: "1px dotted currentColor", cursor: "help" }}>
+            eligibility bar
+          </span>{" "}
+          <b>{lb.eligibility_bar}</b> passed.
         </p>
       )}
 
