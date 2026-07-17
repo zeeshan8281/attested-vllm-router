@@ -124,9 +124,18 @@ jobs:
         env:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
         run: |
+          # A suspicious/violation verdict intentionally exits 1. Preserve its
+          # JSON so the surfacing and documented override steps below can make
+          # the policy decision; genuine execution failures still fail here.
+          set +e
           node competition/anti-abuse/judge.mjs \
             --diff "$RUNNER_TEMP/pr.diff" --json \
             > "$RUNNER_TEMP/verdict.json"
+          JUDGE_EXIT="$?"
+          set -e
+          if [ "$JUDGE_EXIT" -ne 0 ] && [ ! -s "$RUNNER_TEMP/verdict.json" ]; then
+            exit "$JUDGE_EXIT"
+          fi
           cat "$RUNNER_TEMP/verdict.json"
           VERDICT="$(node -e 'process.stdout.write(require(process.env.RUNNER_TEMP+"/verdict.json").verdict||"")')"
           echo "verdict=$VERDICT" >> "$GITHUB_OUTPUT"
