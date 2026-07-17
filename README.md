@@ -25,7 +25,7 @@ static checks + tripwire + LLM judge (Sonnet 4.6, blocks on suspicious+)
         ▼ clean
 smoke gate  — capped key → median-of-3 × 16 tasks → ledger → pass count ≥ gate
         ▼ pass (auto)
-ranked run  — capped key → 1 × 32 tasks at concurrency 16 → ledger → results JSON
+ranked run  — capped key → 1 × 32 tasks at concurrency 32 → ledger → results JSON
         ▼
 leaderboard (static JSON) → web UI
 ```

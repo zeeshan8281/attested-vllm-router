@@ -40,7 +40,7 @@ participant iterates locally (own key, 16-task smoke set, kit CLI)
 └──────────────┬──────────────────────────────────────────────┘
                ▼ pass (automatic)
 ┌─ full run (self-hosted runner) ─────────────────────────────┐
-│ mint capped key ($10) → 1 × 32 tasks, concurrency 16 →      │
+│ mint capped key ($10) → 1 × 32 tasks, concurrency 32 →      │
 │ ledger pull → validity assertions → results JSON             │
 └──────────────┬──────────────────────────────────────────────┘
                ▼
@@ -215,7 +215,7 @@ Common sequence for both run types:
 1. Acquire concurrency slot (GitHub Actions `concurrency` groups: smoke keyed per-author, full keyed org-wide with max 1; queued not cancelled).
 2. Check author monthly budget (`budget.ts` sums `results/runs/*.json` ledger dollars for the author this calendar month; over $30 → fail with reason `monthly-budget-exhausted`, smoke-only per D5 — i.e. full runs blocked, smoke still allowed until the smoke spend itself would exceed the remainder).
 3. Mint key: `POST /api/v1/keys/` name `pr-<number>-<smoke|full>-<attempt>`, `limit` = cap (D5).
-4. Run Harbor with the pi agent adapter (§6.2) — `runner.ts` spawns the `harbor` CLI as a subprocess with `--agent-import-path` pointing at `agent/pi_agent.py` (the Node↔Python boundary, D19) and consumes Harbor's JSON output artifacts. Smoke: 3 sequential trials × 16 tasks (`-i` globs from smoke-subset.md §4), concurrency 4. Ranked: 1 trial × 32 tasks from `full.tasks`, concurrency 16, agent-timeout multiplier 0.4, Harbor wall timeout 27 minutes (reserving workflow time inside the sub-30-minute target).
+4. Run Harbor with the pi agent adapter (§6.2) — `runner.ts` spawns the `harbor` CLI as a subprocess with `--agent-import-path` pointing at `agent/pi_agent.py` (the Node↔Python boundary, D19) and consumes Harbor's JSON output artifacts. Smoke: 3 sequential trials × 16 tasks (`-i` globs from smoke-subset.md §4), concurrency 4. Ranked: 1 trial × 32 tasks from `full.tasks`, concurrency 32, agent-timeout multiplier 0.6, Harbor wall timeout 27 minutes (reserving workflow time inside the sub-30-minute target).
 5. Pull the key's generation records (this is the *only* cost source; nothing self-reported).
 6. **Validity assertions** (`ledger.ts`): `byok_usage == 0`; every record's model is either an allowlisted public slug or an exact reviewed dated ledger resolution declared for that slug in `models.json`, and is not `:free`; no records timestamped after teardown (post-teardown record → incident flag in the results file + run voided). Prefix matching is forbidden.
 7. Delete the key. Schedule a **T+30min re-check** of the key's ledger (via a `workflow_dispatch`d verification job) to catch post-teardown records that landed late.
@@ -229,7 +229,7 @@ Harbor drives agents against task containers. The adapter implements Harbor's in
 - **Install step:** copy vendored pi (`vendor/pi/`, exact version from `competition.toml`) + the submission dir into the task container; install pi from the vendored source only (no network fetch of pi itself); place submission files at pi's config path; verify integrity (checksum of vendored tree matches `competition.toml` `pi.sha256`).
 - **Run step:** invoke pi with the task instruction in non-interactive mode, env: `OPENROUTER_API_KEY` (the per-run key — injected **only** here, never into the workflow env at large), `HTTPS_PROXY`/`HTTP_PROXY`/`NO_PROXY` per §6.4.
 - Base timeouts come from each pinned task definition. Harbor applies the ranked
-  protocol's 0.4 agent-timeout multiplier; the adapter itself does not override them.
+  protocol's 0.6 agent-timeout multiplier; the adapter itself does not override them.
 - The adapter is also what the participant kit uses locally, so local and CI runs are bit-identical except for the key and the proxy.
 
 ### 6.3 Eval box (D9)
@@ -367,8 +367,8 @@ eligibility_bar = -1                    # TBD(probe): frozen absolute pass count
 cap_usd = 10.00
 runs_per_pr_per_day = 1
 org_concurrency = 1
-concurrency = 16
-agent_timeout_multiplier = 0.4
+concurrency = 32
+agent_timeout_multiplier = 0.6
 wall_timeout_seconds = 1620
 
 [budget]

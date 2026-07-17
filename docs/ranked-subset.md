@@ -8,8 +8,8 @@ difficulty coverage.
 ## Frozen protocol
 
 - One trial over 32 public tasks.
-- Harbor concurrency: 16.
-- Agent-timeout multiplier: 0.4. The selected tasks therefore receive 4–12
+- Harbor concurrency: 32 (one slot per ranked task).
+- Agent-timeout multiplier: 0.6. The selected tasks therefore receive 6–18
   minute agent budgets instead of their original 10–30 minute budgets.
 - Harbor wall timeout: 27 minutes, reserving roughly three minutes for workflow
   setup and evidence finalization. Timeout voids the run, terminates Harbor,

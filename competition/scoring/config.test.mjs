@@ -17,8 +17,8 @@ test("real competition.toml round-trips", () => {
   assert.deepEqual(c.full.canary_tasks, [
     "fix-git", "query-optimize", "custom-memory-heap-crash", "llm-inference-batching-scheduler",
   ]);
-  assert.equal(c.full.concurrency, 16);
-  assert.equal(c.full.agent_timeout_multiplier, 0.4);
+  assert.equal(c.full.concurrency, 32);
+  assert.equal(c.full.agent_timeout_multiplier, 0.6);
   assert.equal(c.full.wall_timeout_seconds, 1620);
   assert.equal(c.models.allowlist.length, 8);
   assert.ok(c.models.allowlist.includes("z-ai/glm-5.2"));
