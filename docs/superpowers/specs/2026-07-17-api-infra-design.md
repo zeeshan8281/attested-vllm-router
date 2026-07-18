@@ -66,191 +66,252 @@ This document specifies the **API** and **Infrastructure** only. It defines the 
 
 ## 3. Data Model (Aurora PostgreSQL, Drizzle ORM)
 
-Relationships inferred from the draft schema, refined during design. TypeScript-style types below are illustrative; the authoritative schema is the Drizzle definition to be written during implementation.
+Relationships inferred from the draft schema and refined during design. The SQL DDL below is the authoritative model (PostgreSQL dialect); the Drizzle definitions written during implementation must match it. All ids are `uuid` primary keys defaulting to `gen_random_uuid()`; timestamps are `timestamptz`. Foreign keys use `RESTRICT` on delete for catalog references and `CASCADE` for owned child rows (noted per table).
 
 ### 3.1 Identity & catalog
 
-```ts
-type User = {
-  id: string;
-  name: string;
-  username: string;      // GitHub login — the identity the leaderboard ranks by
-  pfp: string;
-  profile_url: string;
-  attrs: jsonb;
-  created_at: timestamp;
-  deleted: boolean;
-};
+```sql
+CREATE TABLE "user" (
+  id           uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  name         text        NOT NULL,
+  username     text        NOT NULL UNIQUE,   -- GitHub login; the identity the leaderboard ranks by
+  pfp          text,
+  profile_url  text,
+  attrs        jsonb       NOT NULL DEFAULT '{}'::jsonb,
+  created_at   timestamptz NOT NULL DEFAULT now(),
+  deleted      boolean     NOT NULL DEFAULT false
+);
 
-// CLI programmatic auth. OAuth covers the UI; API keys + OAuth device-code cover the CLI.
-type ApiKey = {
-  id: string;
-  user_id: string;       // FK -> User
-  name: string;          // user-facing label
-  hashed_key: string;    // store only a hash (e.g. SHA-256) of the token
-  prefix: string;        // short non-secret prefix for display/lookup
-  created_at: timestamp;
-  last_used_at: timestamp | null;
-  revoked: boolean;
-};
+-- CLI programmatic auth. OAuth covers the UI; API keys + OAuth device-code cover the CLI.
+CREATE TABLE api_key (
+  id           uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id      uuid        NOT NULL REFERENCES "user"(id) ON DELETE CASCADE,
+  name         text        NOT NULL,                    -- user-facing label
+  hashed_key   text        NOT NULL,                    -- store only a hash (e.g. SHA-256) of the token
+  prefix       text        NOT NULL UNIQUE,             -- short non-secret prefix for display/lookup
+  created_at   timestamptz NOT NULL DEFAULT now(),
+  last_used_at timestamptz,
+  revoked      boolean     NOT NULL DEFAULT false
+);
+CREATE INDEX api_key_user_id_idx ON api_key (user_id);
 
-type ModelCreator = { id: string; name: string; display_url: string };
-type Model = { id: string; name: string; creator: string /* FK -> ModelCreator */ };
-type Provider = { id: string; name: string };
-type ProviderModel = {
-  id: string;
-  provider_id: string;   // FK -> Provider
-  model_id: string;      // FK -> Model
-  name: string;
-};
-type ProviderModelApiCost = {
-  id: string;
-  provider_model_id: string; // FK -> ProviderModel (inferred)
-  input_m: int;              // cost per million input tokens
-  output_m: int;
-  cache_read_m: int;
-  cache_write_m: int;
-  currency: string;
-};
+CREATE TABLE model_creator (
+  id           uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  name         text        NOT NULL,
+  display_url  text
+);
+
+CREATE TABLE model (
+  id           uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  name         text        NOT NULL,
+  creator_id   uuid        NOT NULL REFERENCES model_creator(id) ON DELETE RESTRICT
+);
+CREATE INDEX model_creator_id_idx ON model (creator_id);
+
+CREATE TABLE provider (
+  id           uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  name         text        NOT NULL
+);
+
+CREATE TABLE provider_model (
+  id           uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  provider_id  uuid        NOT NULL REFERENCES provider(id) ON DELETE RESTRICT,
+  model_id     uuid        NOT NULL REFERENCES model(id)    ON DELETE RESTRICT,
+  name         text        NOT NULL,
+  UNIQUE (provider_id, model_id)
+);
+CREATE INDEX provider_model_provider_id_idx ON provider_model (provider_id);
+CREATE INDEX provider_model_model_id_idx    ON provider_model (model_id);
+
+-- Cost schedule for a provider_model. `*_m` columns are cost per million tokens
+-- expressed in the smallest unit of `currency` (see §7 open question on units/precision).
+CREATE TABLE provider_model_api_cost (
+  id                uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  provider_model_id uuid   NOT NULL REFERENCES provider_model(id) ON DELETE CASCADE,
+  input_m           integer NOT NULL,
+  output_m          integer NOT NULL,
+  cache_read_m      integer NOT NULL,
+  cache_write_m     integer NOT NULL,
+  currency          text    NOT NULL
+);
+CREATE INDEX provider_model_api_cost_provider_model_id_idx ON provider_model_api_cost (provider_model_id);
 ```
 
 ### 3.2 Harness
 
 A **Harness** is a bare coding-agent tool. A **VersionedHarness** is a pinned version of that tool (e.g. `pi@0.80.9`) with **no** user customization. The user's customization (`instruction` + `skills`) is a separate first-class **HarnessConfig** overlay applied on top of a specific versioned harness.
 
-```ts
-type Harness = { id: string; name: string; display_url: string };
+```sql
+CREATE TABLE harness (
+  id           uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  name         text        NOT NULL UNIQUE,
+  display_url  text
+);
 
-type VersionedHarness = {
-  id: string;
-  harness_id: string;    // FK -> Harness
-  version: string;       // pinned version label (e.g. "0.80.9")
-  latest: boolean;       // at most ONE row per harness_id may have latest=true
-};
-// Enforced by a PARTIAL UNIQUE INDEX:
-//   CREATE UNIQUE INDEX ON versioned_harness (harness_id) WHERE latest = true;
+CREATE TABLE versioned_harness (
+  id           uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  harness_id   uuid        NOT NULL REFERENCES harness(id) ON DELETE CASCADE,
+  version      text        NOT NULL,           -- pinned version label (e.g. "0.80.9")
+  latest       boolean     NOT NULL DEFAULT false,
+  UNIQUE (harness_id, version)
+);
+-- At most ONE row per harness_id may have latest = true:
+CREATE UNIQUE INDEX versioned_harness_one_latest_idx
+  ON versioned_harness (harness_id) WHERE latest = true;
 
-// User overlay applied on top of a specific versioned harness.
-type HarnessConfig = {
-  id: string;
-  versioned_harness_id: string; // FK -> VersionedHarness (the pinned agent this overlay targets)
-  instruction: string;          // CLAUDE.md-style content (also mirrored to S3 by content_hash)
-  skills: jsonb;                // { skill_name: content } (also mirrored to S3 by content_hash)
-  content_hash: string;         // hash over (instruction + skills); dedup + leaderboard filter key
-  created_at: timestamp;
-};
+-- User overlay applied on top of a specific versioned harness.
+CREATE TABLE harness_config (
+  id                   uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  versioned_harness_id uuid        NOT NULL REFERENCES versioned_harness(id) ON DELETE RESTRICT,
+  instruction          text        NOT NULL,   -- CLAUDE.md-style content (also mirrored to S3 by content_hash)
+  skills               jsonb       NOT NULL DEFAULT '{}'::jsonb, -- { skill_name: content } (mirrored to S3)
+  content_hash         text        NOT NULL,   -- hash over (instruction + skills); dedup + leaderboard filter key
+  created_at           timestamptz NOT NULL DEFAULT now(),
+  -- Identical overlays for the same versioned harness reuse one row:
+  UNIQUE (versioned_harness_id, content_hash)
+);
+CREATE INDEX harness_config_content_hash_idx ON harness_config (content_hash);
+CREATE INDEX harness_config_versioned_harness_id_idx ON harness_config (versioned_harness_id);
 ```
 
 **Storage of overlay content:** the raw `instruction` and each skill body are uploaded to S3, keyed by `content_hash`. The DB row holds the content itself for query/display convenience *and* the hash used to dedup identical configs and to filter the leaderboard by `instruction`/`skills`. Identical overlays (same `content_hash`) for the same `versioned_harness_id` reuse the existing row.
 
 ### 3.3 Benchmarks, variants, tasks
 
-```ts
-type Benchmark = {
-  id: string;
-  name: string;
-  display_url: string;
-  research_url: string;
-  github_url: string;
-};
+```sql
+CREATE TABLE benchmark (
+  id           uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  name         text        NOT NULL UNIQUE,
+  display_url  text,
+  research_url text,
+  github_url   text
+);
 
-type BenchmarkTaskCategory = { id: string; name: string };
+CREATE TABLE benchmark_task_category (
+  id           uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  name         text        NOT NULL
+);
 
-type BenchmarkTask = {
-  id: string;
-  benchmark_id: string;   // FK -> Benchmark
-  category_id: string;    // FK -> BenchmarkTaskCategory
-  name: string;
-};
+CREATE TABLE benchmark_task (
+  id           uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  benchmark_id uuid        NOT NULL REFERENCES benchmark(id) ON DELETE CASCADE,
+  category_id  uuid        REFERENCES benchmark_task_category(id) ON DELETE SET NULL,
+  name         text        NOT NULL,
+  UNIQUE (benchmark_id, name)
+);
+CREATE INDEX benchmark_task_benchmark_id_idx ON benchmark_task (benchmark_id);
+CREATE INDEX benchmark_task_category_id_idx  ON benchmark_task (category_id);
 
-// A named subset of a benchmark's tasks (e.g. "sm", "md", "full", "text_only").
-// `variant` replaces the earlier `size` concept: it is a named task subset,
-// not strictly a count-based scale.
-type BenchmarkVariant = {
-  id: string;
-  benchmark_id: string;   // FK -> Benchmark
-  name: string;           // "sm" | "md" | "full" | "text_only" | ...
-  is_ranked: boolean;     // only ranked variants count toward the ranked leaderboard
-};
+-- A named subset of a benchmark's tasks (e.g. "sm", "md", "full", "text_only").
+-- `variant` replaces the earlier `size` concept: a named task subset, not a count-based scale.
+CREATE TABLE benchmark_variant (
+  id           uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  benchmark_id uuid        NOT NULL REFERENCES benchmark(id) ON DELETE CASCADE,
+  name         text        NOT NULL,           -- "sm" | "md" | "full" | "text_only" | ...
+  is_ranked    boolean     NOT NULL DEFAULT false, -- only ranked variants count toward the ranked leaderboard
+  UNIQUE (benchmark_id, name)
+);
+CREATE INDEX benchmark_variant_benchmark_id_idx ON benchmark_variant (benchmark_id);
 
-// Resolves a variant to its concrete task set.
-type BenchmarkVariantTask = {
-  variant_id: string;     // FK -> BenchmarkVariant
-  task_id: string;        // FK -> BenchmarkTask
-  // PK (variant_id, task_id)
-};
+-- Resolves a variant to its concrete task set (M:N between variant and task).
+CREATE TABLE benchmark_variant_task (
+  variant_id   uuid        NOT NULL REFERENCES benchmark_variant(id) ON DELETE CASCADE,
+  task_id      uuid        NOT NULL REFERENCES benchmark_task(id)    ON DELETE CASCADE,
+  PRIMARY KEY (variant_id, task_id)
+);
+CREATE INDEX benchmark_variant_task_task_id_idx ON benchmark_variant_task (task_id);
 ```
 
 ### 3.4 Submissions, runs, results
 
 A **BenchmarkSubmission** is one evaluation of one harness config against one benchmark variant with one provider-model. It is the leaderboard unit. `versioned_harness_id` is **not** stored on the submission — it is reached via `harness_config_id -> versioned_harness_id` (single source of truth).
 
-```ts
-type BenchmarkSubmission = {
-  id: string;
-  user_id: string;            // FK -> User
-  benchmark_id: string;       // FK -> Benchmark
-  provider_model_id: string;  // FK -> ProviderModel
-  harness_config_id: string;  // FK -> HarnessConfig  (versioned harness reached via this)
-  variant_id: string;         // FK -> BenchmarkVariant
-  created_at: timestamp;
-};
+```sql
+CREATE TABLE benchmark_submission (
+  id                uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id           uuid        NOT NULL REFERENCES "user"(id)            ON DELETE RESTRICT,
+  benchmark_id      uuid        NOT NULL REFERENCES benchmark(id)         ON DELETE RESTRICT,
+  provider_model_id uuid        NOT NULL REFERENCES provider_model(id)    ON DELETE RESTRICT,
+  harness_config_id uuid        NOT NULL REFERENCES harness_config(id)    ON DELETE RESTRICT, -- versioned harness reached via this
+  variant_id        uuid        NOT NULL REFERENCES benchmark_variant(id) ON DELETE RESTRICT,
+  created_at        timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX benchmark_submission_user_id_idx           ON benchmark_submission (user_id);
+CREATE INDEX benchmark_submission_benchmark_id_idx      ON benchmark_submission (benchmark_id);
+CREATE INDEX benchmark_submission_provider_model_id_idx ON benchmark_submission (provider_model_id);
+CREATE INDEX benchmark_submission_harness_config_id_idx ON benchmark_submission (harness_config_id);
+CREATE INDEX benchmark_submission_variant_id_idx        ON benchmark_submission (variant_id);
 
-// Which tasks are in scope for this submission (materialized from the variant's task set).
-type BenchmarkSubmissionTask = {
-  id: string;
-  submission_id: string;      // FK -> BenchmarkSubmission
-  task_id: string;            // FK -> BenchmarkTask
-};
+-- Which tasks are in scope for this submission (materialized from the variant's task set).
+CREATE TABLE benchmark_submission_task (
+  id            uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  submission_id uuid        NOT NULL REFERENCES benchmark_submission(id) ON DELETE CASCADE,
+  task_id       uuid        NOT NULL REFERENCES benchmark_task(id)       ON DELETE RESTRICT,
+  UNIQUE (submission_id, task_id)
+);
+CREATE INDEX benchmark_submission_task_submission_id_idx ON benchmark_submission_task (submission_id);
 
-type BenchmarkRun = {
-  id: string;
-  submission_id: string;      // FK -> BenchmarkSubmission
-  started_at: timestamp | null;
-  completed_at: timestamp | null;
-  // lifecycle state derived from timestamps + explicit status (see §4.3)
-};
+CREATE TABLE benchmark_run (
+  id            uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  submission_id uuid        NOT NULL REFERENCES benchmark_submission(id) ON DELETE CASCADE,
+  started_at    timestamptz,
+  completed_at  timestamptz
+  -- lifecycle state derived from timestamps + explicit status (see §4.2/§4.3)
+);
+CREATE INDEX benchmark_run_submission_id_idx ON benchmark_run (submission_id);
 
-type BenchmarkTaskRun = {
-  id: string;
-  run_id: string;             // FK -> BenchmarkRun
-  started_at: timestamp | null;
-  completed_at: timestamp | null;
-  artifact: string;           // S3 key/URL to the task trace
-};
+CREATE TABLE benchmark_task_run (
+  id           uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  run_id       uuid        NOT NULL REFERENCES benchmark_run(id)  ON DELETE CASCADE,
+  task_id      uuid        NOT NULL REFERENCES benchmark_task(id) ON DELETE RESTRICT,
+  started_at   timestamptz,
+  completed_at timestamptz,
+  artifact     text                                              -- S3 key/URL to the task trace
+);
+CREATE INDEX benchmark_task_run_run_id_idx ON benchmark_task_run (run_id);
 
-// Aggregate result for a submission. Carries denormalized ordering columns.
-type BenchmarkResult = {
-  id: string;
-  benchmark_id: string;       // FK -> Benchmark
-  submission_id: string;      // FK -> BenchmarkSubmission
-  score: string;              // aggregate score (e.g. median pass rate)
-  duration_ms: int;           // denormalized run duration for order_by=time
-  cost_usd: numeric;          // denormalized total billed cost for order_by=cost
-  error: string | null;
-  artifact: string;           // S3 key/URL to the aggregate trace
-};
+-- Aggregate result for a submission. Carries denormalized ordering columns.
+-- `score` is text (per the draft's string type); ordering by score assumes a
+-- numeric-castable value — see §7 open question on score representation.
+CREATE TABLE benchmark_result (
+  id            uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  benchmark_id  uuid        NOT NULL REFERENCES benchmark(id)            ON DELETE RESTRICT,
+  submission_id uuid        NOT NULL REFERENCES benchmark_submission(id) ON DELETE CASCADE,
+  score         text,                       -- aggregate score (e.g. median pass rate)
+  duration_ms   bigint,                     -- denormalized run duration for order_by=time
+  cost_usd      numeric(12,6),              -- denormalized total billed cost for order_by=cost
+  error         text,
+  artifact      text,                       -- S3 key/URL to the aggregate trace
+  UNIQUE (submission_id)
+);
+CREATE INDEX benchmark_result_benchmark_id_idx ON benchmark_result (benchmark_id);
+CREATE INDEX benchmark_result_score_idx        ON benchmark_result (score);
+CREATE INDEX benchmark_result_duration_ms_idx  ON benchmark_result (duration_ms);
+CREATE INDEX benchmark_result_cost_usd_idx     ON benchmark_result (cost_usd);
 
-type BenchmarkTaskResult = {
-  id: string;
-  result_id: string;          // FK -> BenchmarkResult
-  task_id: string;            // FK -> BenchmarkTask
-  score: string;              // per-task score
-  duration_ms: int;           // per-task duration
-  cost_usd: numeric;          // per-task billed cost
-  error: string | null;
-  artifact: string;           // S3 key/URL to per-task trace
-};
+CREATE TABLE benchmark_task_result (
+  id           uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  result_id    uuid        NOT NULL REFERENCES benchmark_result(id) ON DELETE CASCADE,
+  task_id      uuid        NOT NULL REFERENCES benchmark_task(id)   ON DELETE RESTRICT,
+  score        text,                        -- per-task score
+  duration_ms  bigint,                      -- per-task duration
+  cost_usd     numeric(12,6),               -- per-task billed cost
+  error        text,
+  artifact     text,                        -- S3 key/URL to per-task trace
+  UNIQUE (result_id, task_id)
+);
+CREATE INDEX benchmark_task_result_result_id_idx ON benchmark_task_result (result_id);
+CREATE INDEX benchmark_task_result_task_id_idx    ON benchmark_task_result (task_id);
 ```
 
 ### 3.5 Indexing for the leaderboard
 
-To support filtering + ordering on `GET /benchmark` (see §4.2):
+Indexes are declared inline in the DDL above. The ones that serve `GET /benchmark` (§4.2) filtering + ordering:
 
-- `BenchmarkResult`: indexes on `(score)`, `(duration_ms)`, `(cost_usd)`, and `(benchmark_id)`.
-- `HarnessConfig`: index on `(content_hash)` for instruction/skills filtering.
-- `BenchmarkSubmission`: indexes on `(user_id)`, `(provider_model_id)`, `(variant_id)`, `(harness_config_id)`.
-- Join path for `harness_version` filter: `BenchmarkSubmission.harness_config_id -> HarnessConfig.versioned_harness_id -> VersionedHarness.version`.
+- `benchmark_result`: `(score)`, `(duration_ms)`, `(cost_usd)`, `(benchmark_id)` — ordering by `order_by=score|time|cost`.
+- `harness_config`: `(content_hash)` — instruction/skills filtering.
+- `benchmark_submission`: `(user_id)`, `(provider_model_id)`, `(variant_id)`, `(harness_config_id)` — filter joins.
+- Join path for the `harness_version` filter: `benchmark_submission.harness_config_id -> harness_config.versioned_harness_id -> versioned_harness.version`.
 
 ### 3.6 Storage sizing heuristic
 
@@ -416,7 +477,8 @@ GitHub Actions:
 1. **SQS cost.** Per-benchmark SQS queues may be more expensive than desired at scale. Alternatives to evaluate: a DB-backed job queue (poll Aurora), EventBridge, or SNS fan-out. Decision deferred.
 2. **Result write-back latency.** Synchronous internal-API writes may slow benchmarks that wait on DB acknowledgement. Consider async/queued write-back (worker fire-and-forget into a write buffer/queue drained by the API or an ingestion consumer) so execution never blocks on persistence. Decision deferred.
 3. **Aurora ACU bounds & S3 lifecycle thresholds.** Must be set from measured per-run RDS row bytes and S3 trace bytes (§3.6) before production sizing.
-4. **Provider/model cost currency & scale.** `ProviderModelApiCost` uses integer per-million fields; confirm units and precision (e.g. micro-dollars) during schema implementation.
+4. **Provider/model cost currency & scale.** `provider_model_api_cost` uses integer per-million fields; confirm units and precision (e.g. micro-dollars) during schema implementation.
+5. **Score representation.** The draft types `score` as a string, kept as `text` in the DDL. `order_by=score` needs a sortable value — a `text` column sorts lexically, not numerically. Decide during implementation whether to store `score` as `numeric` (and what it represents: pass rate 0–1, count, etc.) or keep `text` with a separate numeric ordering column. `benchmark_task_run.task_id` was added (not in the draft) since a task run must identify its task.
 
 ---
 
