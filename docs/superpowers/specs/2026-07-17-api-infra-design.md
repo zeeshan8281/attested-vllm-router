@@ -1,6 +1,6 @@
 # Harness Arena — API + Infrastructure Design
 
-**Status:** Draft for iteration
+**Status:** Final — API + Infrastructure design complete (three implementation-time confirmations remain in §7)
 **Branch:** `spec/api-infra` (targets `api`, eventually merges to `main`)
 **Scope:** API and declarative infrastructure only. CLI and UI are deliberately stubbed.
 
@@ -78,6 +78,8 @@ CREATE TABLE "user" (
   pfp          text,
   profile_url  text,
   attrs        jsonb       NOT NULL DEFAULT '{}'::jsonb,
+  training_consent_version text,              -- ToS version accepted (null = not yet consented)
+  training_consent_at      timestamptz,       -- when consent was granted
   created_at   timestamptz NOT NULL DEFAULT now(),
   deleted      boolean     NOT NULL DEFAULT false
 );
@@ -352,10 +354,28 @@ Planning midpoint for a real (full-CLI-agent) TB-full run: **~100 MB stored in S
 
 Traces are stored as the **training corpus**, laid out for both cheap selection queries and full-fidelity training loads.
 
-- **Format — Parquet, one row per task-run.** Flat metadata columns (`run_id`, `task_id`, `submission_id`, `benchmark`, `variant`, `provider_model`, `harness`, `harness_version`, `content_hash`, `score`, `input_tokens`, `output_tokens`, `cache_read_tokens`, `duration_ms`, `cost_usd`, `started_at`, `completed_at`) **plus a verbatim `trace_json` column** holding the complete transcript (all LLM request/response bodies + tool I/O). The transcript is stored **as-is in a single column** — *not* shredded into rigid nested columns — to preserve fidelity and tolerate trace-shape drift across agents/providers. Parquet + zstd compression supersedes the earlier gzip assumption (sizing in §3.6 still holds as an upper bound).
+- **Format — Parquet, one row per task-run.** Flat metadata columns (`run_id`, `task_id`, `submission_id`, `benchmark`, `variant`, `provider_model`, `harness`, `harness_version`, `content_hash`, `score`, `input_tokens`, `output_tokens`, `cache_read_tokens`, `duration_ms`, `cost_usd`, `started_at`, `completed_at`, `consent_version`) **plus a verbatim `trace_json` column** holding the complete (redacted) transcript (all LLM request/response bodies + tool I/O). The transcript is stored **as-is in a single column** — *not* shredded into rigid nested columns — to preserve fidelity and tolerate trace-shape drift across agents/providers. `consent_version` stamps the ToS version under which the row was ingested, for row-level provenance. Parquet + zstd compression supersedes the earlier gzip assumption (sizing in §3.6 still holds as an upper bound).
 - **Partitioning — Hive-style** `s3://<traces-bucket>/corpus/benchmark=<name>/date=<YYYY-MM-DD>/…parquet`. Enables partition pruning + column projection so a selection query scans only the partitions/columns it needs.
 - **Query — DuckDB-first.** Query the Parquet directly from S3 via DuckDB `httpfs` (`read_parquet('s3://…/benchmark=terminal_bench/date=2026-*/**/*.parquet')`): filter on metadata columns cheaply (S3 GET cost only, no per-query engine fee), then read `trace_json` for the selected rows to train. **Glue Data Catalog + Athena are optional** — the identical Parquet files are Athena-queryable if managed shared SQL is later wanted — and are **not provisioned in v1 Terraform**.
 - **Selection pattern:** query metadata columns → get matching rows (which already carry the `trace_json`, or a pointer if the transcript is offloaded to a sidecar object for very large traces) → feed to the training loader.
+
+### 3.8 Trace ingestion, redaction & consent
+
+A raw trace does not enter the corpus directly. It passes through an ingestion pipeline first:
+
+1. **Worker → raw staging.** The worker streams the raw trace to a private `raw`/staging S3 prefix (not the queryable corpus).
+2. **Secret scan + in-place redaction.** An automated scanner (regex + entropy, detect-secrets/gitleaks-style) runs over the raw trace. Matches (API keys, tokens, credentials, `.env` contents in terminal output) are **redacted in place** — replaced with a `[REDACTED:<type>]` token — and each redaction is logged for audit.
+3. **Quarantine.** A trace with unremovable/structural secret leakage is **quarantined** for review, not corpus-ingested.
+4. **Consent gate.** Ingestion checks the submitting `user` has `training_consent_version`/`training_consent_at` set. If not consented, the trace is retained **metadata-only** (RDS rows + raw staging under normal retention) and is **not** written to the training corpus.
+5. **Corpus write.** Clean, consented, redacted traces are written as Parquet rows (§3.7) with `consent_version` stamped, into the partitioned corpus.
+
+**Consent model:** users accept training use via **Terms of Service at signup / first submission** (required for API-key issuance). Acceptance records `training_consent_version` + `training_consent_at` on the `user` row; each corpus row is additionally stamped with `consent_version` for row-level provenance/auditability. Participation without consent is allowed but yields metadata-only retention (no corpus contribution).
+
+**Capture scope — what "all traces" means:**
+
+- **Benchmark-run traces (in scope, fully captured).** Every task-run on a worker produces a complete, verbatim transcript (all LLM request/response bodies + tool I/O), streamed to `traces-raw` and — after redaction + consent gating — written to the corpus one row per task-run. Nothing is truncated or sampled (§3.6, §3.7). Per-task S3 artifact keys are also recorded on `benchmark_task_run.artifact` / `benchmark_task_result.artifact`, so each task's trace is individually addressable.
+- **Deliberate exception.** Traces from users **without** recorded consent are captured to staging but retained **metadata-only** and never written to the training corpus (step 4 above). So "capture all traces" means *capture all runs; keep-for-training only the consented, redacted ones.*
+- **Local iteration-loop traces (CLI concern).** The API + infrastructure ingestion path (staging bucket → redaction → consent gate → corpus) is **source-agnostic** and can receive local-loop traces uploaded by the CLI on the same pipeline. However, *how* the CLI captures and uploads local-loop traces is out of scope this branch and is deferred to the CLI spec. This document guarantees only that the ingestion/storage side is ready to accept them.
 
 ---
 
@@ -453,9 +473,11 @@ All infrastructure is declarative Terraform, applied exclusively through CI (Git
 - **VPC** — public + private subnets across AZs, NAT gateway for private egress.
 - **Aurora PostgreSQL Serverless v2** — cluster in private subnets; autoscaling ACUs; credentials in Secrets Manager; accessed only from the API and internal-route writers.
 - **S3** —
-  - `traces` bucket: full-fidelity trace corpus as **Parquet** (one row per task-run, verbatim `trace_json` column + flat metadata), partitioned Hive-style by `benchmark/date` (layout in §3.7). Doubles as the **training corpus**, queried **DuckDB-first** (`httpfs`) directly from S3. Lifecycle: **Standard-IA warm for ~12 months** (queryable/trainable) → **Glacier Deep Archive** for aged partitions (permanent cold retention, restorable for future training refreshes; **nothing deleted**).
+  - `traces-raw` bucket: private staging for raw worker traces pre-redaction (short retention; not queryable, not corpus).
+  - `traces` bucket: the redacted, consented **training corpus** as **Parquet** (one row per task-run, verbatim `trace_json` column + flat metadata, layout in §3.7). Queried **DuckDB-first** (`httpfs`) directly from S3. Lifecycle: **Standard-IA warm for ~12 months** (queryable/trainable) → **Glacier Deep Archive** for aged partitions (permanent cold retention, restorable for future training refreshes; **nothing deleted**).
   - `harness-config` bucket: raw `instruction`/`skills` overlay bodies keyed by `content_hash`.
-- **(Optional) Glue Data Catalog + Athena** — not provisioned in v1. The Parquet corpus is Athena-queryable on the identical files if managed/shared SQL is later wanted; a **redaction / secret + PII scan** step runs before a trace enters the corpus regardless of query engine (traces contain user instruction/skills content and raw agent I/O — see §7).
+- **Trace ingestion pipeline** — moves traces from `traces-raw` → `traces` via the secret-scan / in-place redaction / quarantine / consent-gate steps in §3.8 (e.g. a Lambda or worker step triggered on raw-object write). Only redacted, consented traces reach the corpus.
+- **(Optional) Glue Data Catalog + Athena** — not provisioned in v1. The Parquet corpus is Athena-queryable on the identical files if managed/shared SQL is later wanted.
 - **SQS** — one queue per benchmark (job dispatch); long-poll receives. Cost is negligible at target volume (see §7).
 - **ECS Fargate + ALB** — the stateless Hono API; service autoscaling on CPU / request count; ALB terminates TLS.
 - **Per-benchmark EC2 Auto Scaling Groups** — one ASG per benchmark, each with a benchmark-specific AMI/launch template holding cached artifacts. Target-tracking autoscaling on the benchmark's SQS queue depth. Runs the supervisor daemon that polls SQS, executes the benchmark in Docker, streams traces to S3, and reports metadata to the internal API. Enforces "no instance sharing across benchmarks."
@@ -493,7 +515,7 @@ GitHub Actions:
 
 ## 6. Out of Scope (stubbed)
 
-- **CLI** — local agent iteration loop; auth via device-code or API key; `POST /benchmark` submission; trace upload. *To be specified separately.*
+- **CLI** — local agent iteration loop; auth via device-code or API key; `POST /benchmark` submission; **local-loop trace capture + upload** (the ingestion/storage side is API/infra-ready per §3.8; the capture mechanism is a CLI responsibility). *To be specified separately.*
 - **UI** — user submission views + global leaderboard, consuming the API. *To be specified separately.*
 
 ---
@@ -501,9 +523,8 @@ GitHub Actions:
 ## 7. Open Questions / Discussion Topics
 
 1. **Training-corpus storage cost review.** At ~1,000 runs/day the warm corpus grows ~3 TB/mo (midpoint) to ~9 TB/mo (ceiling) during the 12-month warm window before Glacier transition (§3.7). Standing warm-storage cost climbs accordingly (~$70/TB/mo of warm data) — needs a periodic cost review; the warm-window length is the tuning lever.
-2. **Trace redaction / PII & secrets.** Traces contain user instruction/skills content and raw agent I/O, and feed training. Define the redaction/secret-scan step and data-provenance/consent policy before traces enter the corpus.
-3. **Aurora ACU bounds & S3 lifecycle thresholds.** Confirm against a representative full-fidelity run (§3.6) before production sizing.
-4. **Provider/model cost currency & scale.** `provider_model_api_cost` uses integer per-million fields; confirm units and precision (e.g. micro-dollars) during schema implementation.
+2. **Aurora ACU bounds & S3 lifecycle thresholds.** Confirm against a representative full-fidelity run (§3.6) before production sizing.
+3. **Provider/model cost currency & scale.** `provider_model_api_cost` uses integer per-million fields; confirm units and precision (e.g. micro-dollars) during schema implementation.
 
 **Resolved during design:**
 - **SQS cost / queue mechanism:** keep per-benchmark SQS. At ~1,000 runs/day with long-poll receives, request cost is single-digit $/mo — negligible next to S3. No DB-backed/EventBridge alternative needed.
@@ -511,6 +532,8 @@ GitHub Actions:
 - **Trace fidelity / training corpus:** full-fidelity **Parquet** (one row/task-run, verbatim `trace_json` column + flat metadata; transcript not shredded), partitioned by `benchmark/date` (§3.7).
 - **Query engine:** **DuckDB-first** over Parquet in S3 (`httpfs`; S3 GET cost only). Glue + Athena optional/add-later on the identical files; not provisioned in v1.
 - **Retention:** warm in Standard-IA ~12 months, then aged partitions → Glacier Deep Archive; **nothing deleted**.
+- **Trace redaction / secrets:** automated secret scan + **in-place `[REDACTED:<type>]`** on raw traces in staging; unremovable leakage → **quarantine** (not ingested); pipeline in §3.8.
+- **Training-data consent:** ToS acceptance at signup/first submission; recorded as `training_consent_version`/`training_consent_at` on `user` and stamped per corpus row (`consent_version`). Non-consented submissions → metadata-only retention, no corpus contribution.
 - **Data throughput:** RDS storage is negligible (~20–55 GB/yr) — size Aurora for read/query load, not ingest; S3 is the driver (§3.6 table).
 - `score` is `numeric` on `benchmark_result` and `benchmark_task_result` (was string/text) so `order_by=score` sorts numerically. Confirm what it represents (pass rate 0–1, count, etc.) during implementation.
 - `benchmark_result` attaches to `run_id` (one result per run), not the submission. Retries produce new runs and new results; the leaderboard picks the best/latest run's result per submission. `benchmark_result` no longer carries `submission_id`/`benchmark_id` (reached via `run_id`).
