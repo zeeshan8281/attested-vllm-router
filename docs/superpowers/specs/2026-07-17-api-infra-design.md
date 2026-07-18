@@ -50,7 +50,7 @@ This document specifies the **API** and **Infrastructure** only. It defines the 
                                S3 (traces)   internal API route → Aurora PG
 ```
 
-**Execution model:** queue + worker agents. The API is stateless and never blocks on benchmark execution. It persists a submission, uploads the config overlay, and enqueues a job. Per-benchmark EC2 pools poll their queue, run the benchmark, stream traces to S3, and report results back through an authenticated internal API route. The API owns all DB writes.
+**Execution model:** queue + worker agents. The API is stateless and never blocks on benchmark execution. It persists a submission, uploads the config overlay, and enqueues a job. Per-benchmark EC2 pools poll their queue, run the benchmark, stream full-fidelity traces to S3 (which doubles as the training corpus, §3.6), and report metadata back **batched fire-and-forget** through an authenticated internal API route. The API owns all DB writes.
 
 **Why queue + workers:** decouples a stateless, horizontally scalable API from long-running (minutes-to-hours) benchmark work; lets each benchmark's pool autoscale independently on demand; honors the hard constraint that instances cannot be shared across benchmarks (each pool has a benchmark-specific AMI with cached artifacts).
 
@@ -313,23 +313,40 @@ Indexes are declared inline in the DDL above. The ones that serve `GET /benchmar
   - result → submission → benchmark: `benchmark_result.run_id -> benchmark_run.submission_id -> benchmark_submission.benchmark_id`.
 - Because a submission can have multiple runs (retries), the leaderboard selects the best/latest run's `benchmark_result` per submission before ordering (e.g. via a window function or a correlated subquery on `benchmark_run.completed_at`).
 
-### 3.6 Storage sizing heuristic
+### 3.6 Storage sizing & throughput
 
-Row-level run metadata is small (single-digit KB per run at the aggregate level; per-task rows add tens of KB for a full variant). The bulk of storage is **full traces in S3**, not RDS rows.
+Two stores scale very differently. **RDS row metadata is negligible; S3 traces are the cost driver.** Traces are also the **training corpus** (§5.1), so they are kept at full fidelity — no truncation/sampling of transcript content.
 
-Sizing method (to be filled with measured numbers during implementation):
+**Assumptions** (from `docs/benchmark-cost-survey.md`, traced runs): full-CLI agent (pi/Claude-Code-style) ≈ **2M input tokens/task** across ~92 LLM calls; lean scaffold/HB harness ≈ 70–140K tokens/task; **up to 30× per-task token variance across runs**. Transcript on disk ≈ 6 bytes/token (JSON request/response bodies + tool I/O), gzip ~4× → **~1.5 bytes/token stored**. RDS ≈ per-task rows × ~700 B incl. index overhead (blobs are S3 pointers, not inline).
 
-```
-rds_bytes_per_run   ≈ (result rows + task_result rows + run/task_run rows) × avg_row_bytes
-s3_bytes_per_run    ≈ Σ per-task trace sizes + aggregate trace
-daily_ingest_rds    ≈ runs_per_day × rds_bytes_per_run
-daily_ingest_s3     ≈ runs_per_day × s3_bytes_per_run
-```
+**Per-run outcome (by agent profile × variant):**
 
-- **Aurora**: Serverless v2 storage autoscales; size ACU floor/ceiling to `daily_ingest_rds × retention` plus read load headroom.
-- **S3**: apply lifecycle policies (e.g. transition traces to Infrequent Access / Glacier after N days) sized against `daily_ingest_s3`.
+| Scenario | Tasks | Tokens/task | S3 raw/run | S3 stored/run | RDS/run |
+|---|---|---|---|---|---|
+| TB smoke, lean | 16 | ~110K | ~11 MB | **~3 MB** | ~20 KB |
+| TB full, lean | 32 | ~110K | ~22 MB | **~5 MB** | ~50 KB |
+| **TB full, full CLI agent** | 32 | ~2M | ~380 MB | **~95 MB** | ~50 KB |
+| HB full, lean | 104 | ~110K | ~40 MB | **~10 MB** | ~150 KB |
+| **HB full, full CLI agent** | 104 | ~2M | ~1.2 GB | **~300 MB** | ~150 KB |
 
-> **Action for implementation:** measure real per-run RDS row bytes and per-run S3 trace bytes from a representative run before setting Aurora ACU bounds and S3 lifecycle thresholds. Prior committed run JSON (single-digit KB) is a floor, not the full-trace figure.
+Planning midpoint for a real (full-CLI-agent) TB-full run: **~100 MB stored in S3, ~50 KB in RDS**.
+
+**Aggregate throughput at the target of ~1,000 runs/day:**
+
+| Store | Metric | Value |
+|---|---|---|
+| S3 | all-lean floor (~5 MB/run) | ~5 GB/day · ~150 GB/mo · ~1.8 TB/yr |
+| S3 | **mixed midpoint (~100 MB/run)** | **~100 GB/day · ~3 TB/mo · ~36 TB/yr** |
+| S3 | all-heavy ceiling (~300 MB/run) | ~300 GB/day · ~9 TB/mo · ~110 TB/yr |
+| RDS | rows/day | ~70k–210k (per-task tables dominate) |
+| RDS | storage | ~50–150 MB/day · ~20–55 GB/yr |
+
+**Conclusions:**
+- **RDS storage is a rounding error** (tens of GB/year). Size Aurora Serverless v2 ACUs for **leaderboard read/query concurrency**, not ingest volume.
+- **S3 is the cost center:** ~3 TB/month midpoint, ~9 TB/month ceiling. Because traces feed training, they stay in **S3 Standard / Standard-IA** (queryable), not Glacier; lifecycle only deep-archives aged partitions. S3 storage + Athena scan cost is the dominant infra line item — see §7.
+- The 30× token variance means per-run size is tail-dominated; provision against the ceiling, not the mean.
+
+> **Action for implementation:** confirm these figures against a representative full-fidelity run (real token counts + gzipped trace bytes) before finalizing S3 lifecycle thresholds and the training-partition layout. The prior committed run JSON (single-digit KB) is the *aggregate metadata* floor, not the trace figure.
 
 ---
 
@@ -410,7 +427,7 @@ Worker-only, scoped auth (IAM-derived or queue-scoped token; not user OAuth/API 
 
 - `PATCH /internal/runs/:id` — report lifecycle transitions, per-task progress, per-task results (writes `BenchmarkTaskRun`/`BenchmarkTaskResult`), and final aggregate (`BenchmarkResult` incl. `duration_ms`, `cost_usd`), plus S3 artifact keys.
 
-The API owns and validates all DB writes; workers never write the DB directly.
+**Write-back model:** workers stream full trace bytes to S3 directly (never through the API). Metadata updates are **batched and reported fire-and-forget** to this route so the benchmark loop never blocks on a DB commit; the worker retries transient failures with backoff. The API owns and validates all DB writes; workers never write the DB directly.
 
 ### 4.4 OpenAPI
 
@@ -427,12 +444,13 @@ All infrastructure is declarative Terraform, applied exclusively through CI (Git
 - **VPC** — public + private subnets across AZs, NAT gateway for private egress.
 - **Aurora PostgreSQL Serverless v2** — cluster in private subnets; autoscaling ACUs; credentials in Secrets Manager; accessed only from the API and internal-route writers.
 - **S3** —
-  - `traces` bucket: full benchmark run + local iteration-loop trace logs (artifact columns reference these).
+  - `traces` bucket: full-fidelity benchmark run + local iteration-loop trace logs (artifact columns reference these). Written as **partitioned JSONL/Parquet** (by `benchmark/date`) so it doubles as a queryable **training corpus** (§3.6), not opaque per-run blobs. Kept in **Standard / Standard-IA** (not Glacier) so it stays trainable; lifecycle only deep-archives aged partitions.
   - `harness-config` bucket: raw `instruction`/`skills` overlay bodies keyed by `content_hash`.
   - Lifecycle policies per §3.6.
-- **SQS** — one queue per benchmark (job dispatch). *(Cost flagged — see §7.)*
+- **Glue Data Catalog + Athena** — schema/partitions over the `traces` bucket so the training corpus is queryable without a separate warehouse. A **redaction / secret + PII scan** step runs before a trace enters the training partition (traces contain user instruction/skills content and raw agent I/O — see §7).
+- **SQS** — one queue per benchmark (job dispatch); long-poll receives. Cost is negligible at target volume (see §7).
 - **ECS Fargate + ALB** — the stateless Hono API; service autoscaling on CPU / request count; ALB terminates TLS.
-- **Per-benchmark EC2 Auto Scaling Groups** — one ASG per benchmark, each with a benchmark-specific AMI/launch template holding cached artifacts. Target-tracking autoscaling on the benchmark's SQS queue depth. Runs the supervisor daemon that polls SQS, executes the benchmark in Docker, streams traces to S3, and calls the internal API. Enforces "no instance sharing across benchmarks."
+- **Per-benchmark EC2 Auto Scaling Groups** — one ASG per benchmark, each with a benchmark-specific AMI/launch template holding cached artifacts. Target-tracking autoscaling on the benchmark's SQS queue depth. Runs the supervisor daemon that polls SQS, executes the benchmark in Docker, streams traces to S3, and reports metadata to the internal API. Enforces "no instance sharing across benchmarks."
 - **IAM** — least-privilege roles: API task role (Aurora connect, S3 config read/write, SQS send), worker instance role (SQS receive/delete, S3 traces write, internal API auth), CI deploy role.
 - **Secrets Manager** — GitHub OAuth client id/secret, DB credentials, internal API signing secret.
 - **CloudWatch** — logs and metrics for API, workers; alarms feed scaling and ops visibility.
@@ -474,12 +492,16 @@ GitHub Actions:
 
 ## 7. Open Questions / Discussion Topics
 
-1. **SQS cost.** Per-benchmark SQS queues may be more expensive than desired at scale. Alternatives to evaluate: a DB-backed job queue (poll Aurora), EventBridge, or SNS fan-out. Decision deferred.
-2. **Result write-back latency.** Synchronous internal-API writes may slow benchmarks that wait on DB acknowledgement. Consider async/queued write-back (worker fire-and-forget into a write buffer/queue drained by the API or an ingestion consumer) so execution never blocks on persistence. Decision deferred.
-3. **Aurora ACU bounds & S3 lifecycle thresholds.** Must be set from measured per-run RDS row bytes and S3 trace bytes (§3.6) before production sizing.
+1. **Training-corpus storage cost.** At ~1,000 runs/day the `traces` bucket grows ~3 TB/mo (midpoint) to ~9 TB/mo (ceiling); kept warm (Standard/Standard-IA) for training rather than archived. S3 storage + Athena scan is the dominant infra line item — needs a cost review and a retention-window decision for aged partitions.
+2. **Trace redaction / PII & secrets.** Traces contain user instruction/skills content and raw agent I/O, and feed training. Define the redaction/secret-scan step and data-provenance/consent policy before traces enter the training partition.
+3. **Aurora ACU bounds & S3 lifecycle thresholds.** Confirm against a representative full-fidelity run (§3.6) before production sizing.
 4. **Provider/model cost currency & scale.** `provider_model_api_cost` uses integer per-million fields; confirm units and precision (e.g. micro-dollars) during schema implementation.
 
 **Resolved during design:**
+- **SQS cost / queue mechanism:** keep per-benchmark SQS. At ~1,000 runs/day with long-poll receives, request cost is single-digit $/mo — negligible next to S3. No DB-backed/EventBridge alternative needed.
+- **Result write-back:** workers stream traces to S3 directly and report metadata **batched, fire-and-forget** to the internal API (retry with backoff), so the benchmark loop never blocks on DB commits. No separate write-ingestion queue.
+- **Trace fidelity / training:** traces stored at full fidelity as **partitioned JSONL/Parquet** (Glue + Athena queryable), warm-tier, as a first-class training corpus.
+- **Data throughput:** RDS storage is negligible (~20–55 GB/yr) — size Aurora for read/query load, not ingest; S3 is the driver (§3.6 table).
 - `score` is `numeric` on `benchmark_result` and `benchmark_task_result` (was string/text) so `order_by=score` sorts numerically. Confirm what it represents (pass rate 0–1, count, etc.) during implementation.
 - `benchmark_result` attaches to `run_id` (one result per run), not the submission. Retries produce new runs and new results; the leaderboard picks the best/latest run's result per submission. `benchmark_result` no longer carries `submission_id`/`benchmark_id` (reached via `run_id`).
 - `benchmark_task_run.task_id` was added (not in the draft) since a task run must identify its task.
@@ -500,3 +522,6 @@ GitHub Actions:
 - Workers report via authenticated internal API; API owns all DB writes.
 - Compute: Hono on ECS Fargate + ALB; Aurora PostgreSQL Serverless v2 + Drizzle; full IaC in Terraform driven by CI.
 - Auth: GitHub OAuth for UI; API keys **and** OAuth device-code for CLI.
+- Keep per-benchmark SQS (cost negligible at ~1,000 runs/day); no DB-backed/EventBridge queue.
+- Write-back: workers stream traces to S3 directly + report metadata batched fire-and-forget to the internal API; no separate write-ingestion queue.
+- Traces stored full-fidelity as partitioned JSONL/Parquet (Glue + Athena), warm-tier, as a training corpus; RDS sized for query load, S3 is the storage driver (~3 TB/mo midpoint at 1,000 runs/day).
