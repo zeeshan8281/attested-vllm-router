@@ -2,32 +2,32 @@
 
 **Status:** Final — API + Infrastructure design complete (three implementation-time confirmations remain in §7)
 **Branch:** `spec/api-infra` (targets `api`, eventually merges to `main`)
-**Scope:** API and declarative infrastructure only. CLI and UI are deliberately stubbed.
+**Scope:** API and declarative infrastructure only. The UI is noted but not designed here.
 
-> This is a greenfield pivot. Existing APIs, DB, and infrastructure in the repo (Next.js UI, Neon/Drizzle read model, SSM/self-hosted-runner CI, `competition/`, `web/`, `legacy/`) are **not** carried forward and impose **no backwards-compatibility constraints**. Each of the four target components (CLI, UI, API, Infrastructure) is developed fresh.
+> This is a greenfield pivot. Existing APIs, DB, and infrastructure in the repo (Next.js UI, Neon/Drizzle read model, SSM/self-hosted-runner CI, `competition/`, `web/`, `legacy/`) are **not** carried forward and impose **no backwards-compatibility constraints**. Each target component is developed fresh.
 
 ---
 
 ## 1. Product Overview
 
-Harness Arena lets users iterate on **harness improvements** through a local agent loop, then evaluate those improvements remotely by submitting them to a benchmark. A "harness improvement" is a user-authored overlay — a `CLAUDE.md`-style instruction plus a set of skills — applied on top of a pinned version of a bare coding agent (e.g. Claude Code, pi).
+Harness Arena lets users iterate on **harness improvements**, then evaluate those improvements remotely by submitting them to a benchmark. A "harness improvement" is a user-authored overlay — a `CLAUDE.md`-style instruction plus a set of skills — applied on top of a pinned version of a bare coding agent (e.g. Claude Code, pi).
 
-The full target system has four components:
+This document specifies two components:
 
-- **CLI** — local agent loop; submits benchmark runs to the API. *(Out of scope this branch.)*
-- **UI** — shows a user's own submissions/performance and a global leaderboard. *(Out of scope this branch.)*
 - **API** — Hono/TypeScript server, OpenAPI-compatible, horizontally scalable. *(In scope.)*
 - **Infrastructure** — Terraform on AWS, driven entirely by CI. *(In scope.)*
 
-This document specifies the **API** and **Infrastructure** only. It defines the data model, routes, execution architecture, and AWS resources they depend on.
+A **UI** consumes the API (§6). It is not designed in this document. Programmatic/automated clients also consume the API via the auth surface in §4.1; their own design is out of scope here.
+
+This document defines the data model, routes, execution architecture, and AWS resources the API and Infrastructure depend on.
 
 ---
 
 ## 2. Architecture Overview
 
 ```
-   CLI / UI
-      │  (GitHub OAuth session/JWT for UI; OAuth device-code OR API key for CLI)
+   UI / programmatic clients
+      │  (GitHub OAuth session/JWT for UI; OAuth device-code OR API key for programmatic clients)
       ▼
  ┌─────────────────────────────┐
  │  Hono API (ECS Fargate)     │  stateless, horizontally scaled behind an ALB
@@ -84,7 +84,7 @@ CREATE TABLE "user" (
   deleted      boolean     NOT NULL DEFAULT false
 );
 
--- CLI programmatic auth. OAuth covers the UI; API keys + OAuth device-code cover the CLI.
+-- Programmatic auth. OAuth covers the UI; API keys + OAuth device-code cover programmatic/automated clients.
 CREATE TABLE api_key (
   id           uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   user_id      uuid        NOT NULL REFERENCES "user"(id) ON DELETE CASCADE,
@@ -319,7 +319,7 @@ Indexes are declared inline in the DDL above. The ones that serve `GET /benchmar
 
 Two stores scale very differently. **RDS row metadata is negligible; S3 traces are the cost driver.** Traces are also the **training corpus** (§5.1), so they are kept at full fidelity — no truncation/sampling of transcript content.
 
-**Assumptions** (from `docs/benchmark-cost-survey.md`, traced runs): full-CLI agent (pi/Claude-Code-style) ≈ **2M input tokens/task** across ~92 LLM calls; lean scaffold/HB harness ≈ 70–140K tokens/task; **up to 30× per-task token variance across runs**. Transcript on disk ≈ 6 bytes/token (JSON request/response bodies + tool I/O), gzip ~4× → **~1.5 bytes/token stored**. RDS ≈ per-task rows × ~700 B incl. index overhead (blobs are S3 pointers, not inline).
+**Assumptions** (from `docs/benchmark-cost-survey.md`, traced runs): full coding-agent (pi/Claude-Code-style) ≈ **2M input tokens/task** across ~92 LLM calls; lean scaffold/HB harness ≈ 70–140K tokens/task; **up to 30× per-task token variance across runs**. Transcript on disk ≈ 6 bytes/token (JSON request/response bodies + tool I/O), gzip ~4× → **~1.5 bytes/token stored**. RDS ≈ per-task rows × ~700 B incl. index overhead (blobs are S3 pointers, not inline).
 
 **Per-run outcome (by agent profile × variant):**
 
@@ -327,11 +327,11 @@ Two stores scale very differently. **RDS row metadata is negligible; S3 traces a
 |---|---|---|---|---|---|
 | TB smoke, lean | 16 | ~110K | ~11 MB | **~3 MB** | ~20 KB |
 | TB full, lean | 32 | ~110K | ~22 MB | **~5 MB** | ~50 KB |
-| **TB full, full CLI agent** | 32 | ~2M | ~380 MB | **~95 MB** | ~50 KB |
+| **TB full, full coding-agent** | 32 | ~2M | ~380 MB | **~95 MB** | ~50 KB |
 | HB full, lean | 104 | ~110K | ~40 MB | **~10 MB** | ~150 KB |
-| **HB full, full CLI agent** | 104 | ~2M | ~1.2 GB | **~300 MB** | ~150 KB |
+| **HB full, full coding-agent** | 104 | ~2M | ~1.2 GB | **~300 MB** | ~150 KB |
 
-Planning midpoint for a real (full-CLI-agent) TB-full run: **~100 MB stored in S3, ~50 KB in RDS**.
+Planning midpoint for a real (full-coding-agent) TB-full run: **~100 MB stored in S3, ~50 KB in RDS**.
 
 **Aggregate throughput at the target of ~1,000 runs/day:**
 
@@ -375,7 +375,7 @@ A raw trace does not enter the corpus directly. It passes through an ingestion p
 
 - **Benchmark-run traces (in scope, fully captured).** Every task-run on a worker produces a complete, verbatim transcript (all LLM request/response bodies + tool I/O), streamed to `traces-raw` and — after redaction + consent gating — written to the corpus one row per task-run. Nothing is truncated or sampled (§3.6, §3.7). Per-task S3 artifact keys are also recorded on `benchmark_task_run.artifact` / `benchmark_task_result.artifact`, so each task's trace is individually addressable.
 - **Deliberate exception.** Traces from users **without** recorded consent are captured to staging but retained **metadata-only** and never written to the training corpus (step 4 above). So "capture all traces" means *capture all runs; keep-for-training only the consented, redacted ones.*
-- **Local iteration-loop traces (CLI concern).** The API + infrastructure ingestion path (staging bucket → redaction → consent gate → corpus) is **source-agnostic** and can receive local-loop traces uploaded by the CLI on the same pipeline. However, *how* the CLI captures and uploads local-loop traces is out of scope this branch and is deferred to the CLI spec. This document guarantees only that the ingestion/storage side is ready to accept them.
+- **Ingestion is source-agnostic.** The pipeline (staging bucket → redaction → consent gate → corpus) does not assume traces originate only from benchmark workers; any authenticated producer can upload to `traces-raw` and traverse the same path. Additional trace sources are out of scope for this document.
 
 ---
 
@@ -386,16 +386,16 @@ Stateless Hono server using `@hono/zod-openapi` (Zod schemas double as request/r
 ### 4.1 Authentication
 
 - **UI:** GitHub OAuth web flow. `POST /auth/github` (initiate) + callback establish a session/JWT carrying the verified GitHub identity, mapped to a `User` row.
-- **CLI:** two options, both resolving to the same `User`:
-  - **OAuth device-code flow** — CLI obtains a short-lived JWT via GitHub device authorization.
+- **Programmatic clients:** two options, both resolving to the same `User`:
+  - **OAuth device-code flow** — a headless client obtains a short-lived JWT via GitHub device authorization.
   - **API key** — user-generated long-lived token (`ApiKey`), sent as `Authorization: Bearer <key>`. The API looks up by `prefix`, verifies against `hashed_key`, updates `last_used_at`, rejects if `revoked`.
 
 Endpoints:
 
 - `POST /auth/github` — initiate OAuth (web).
 - `GET  /auth/github/callback` — OAuth callback → session/JWT.
-- `POST /auth/device` — begin device-code flow (CLI).
-- `POST /auth/device/token` — poll/exchange device code for JWT (CLI).
+- `POST /auth/device` — begin device-code flow (programmatic clients).
+- `POST /auth/device/token` — poll/exchange device code for JWT (programmatic clients).
 - `POST /auth/keys` — create an API key (authenticated). Returns the raw key **once**.
 - `GET  /auth/keys` — list caller's API keys (metadata only).
 - `DELETE /auth/keys/:id` — revoke an API key.
@@ -513,10 +513,10 @@ GitHub Actions:
 
 ---
 
-## 6. Out of Scope (stubbed)
+## 6. Out of Scope
 
-- **CLI** — local agent iteration loop; auth via device-code or API key; `POST /benchmark` submission; **local-loop trace capture + upload** (the ingestion/storage side is API/infra-ready per §3.8; the capture mechanism is a CLI responsibility). *To be specified separately.*
-- **UI** — user submission views + global leaderboard, consuming the API. *To be specified separately.*
+- **UI** — user submission views + global leaderboard. Not designed in this document. Note for the eventual UI work: the existing **Neon Postgres read model is decommissioned**; the new UI reads exclusively from this API (the `GET /benchmark` collection for the leaderboard, `GET /benchmark/:id` for detail), authenticated via the GitHub OAuth web flow in §4.1. No direct database access from the UI.
+- **Other programmatic/automated clients** — consume the API through the device-code / API-key auth surface (§4.1) and the public benchmark routes (§4.2). Their design is out of scope here; the API and infrastructure make no assumptions about a specific client beyond the documented HTTP contract.
 
 ---
 
@@ -554,7 +554,7 @@ GitHub Actions:
 - Execution: queue + worker agents; per-benchmark EC2 ASG scaling on SQS depth.
 - Workers report via authenticated internal API; API owns all DB writes.
 - Compute: Hono on ECS Fargate + ALB; Aurora PostgreSQL Serverless v2 + Drizzle; full IaC in Terraform driven by CI.
-- Auth: GitHub OAuth for UI; API keys **and** OAuth device-code for CLI.
+- Auth: GitHub OAuth for UI; API keys **and** OAuth device-code for programmatic clients.
 - Keep per-benchmark SQS (cost negligible at ~1,000 runs/day); no DB-backed/EventBridge queue.
 - Write-back: workers stream traces to S3 directly + report metadata batched fire-and-forget to the internal API; no separate write-ingestion queue.
 - Trace corpus: full-fidelity **Parquet** (verbatim `trace_json` column + flat metadata, not shredded), partitioned by `benchmark/date`; **DuckDB-first** query over S3, Glue/Athena optional; warm Standard-IA ~12mo → Glacier Deep Archive, never deleted. RDS sized for query load; S3 is the storage driver (~3 TB/mo midpoint at 1,000 runs/day).
