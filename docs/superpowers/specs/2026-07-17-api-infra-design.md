@@ -258,7 +258,7 @@ CREATE TABLE benchmark_run (
   completed_at  timestamptz
   -- lifecycle state derived from timestamps + explicit status (see §4.2/§4.3)
 );
-CREATE INDEX benchmark_run_submission_id_idx ON benchmark_run (submission_id);
+CREATE INDEX benchmark_run_submission_id_idx ON benchmark_run (submission_id, completed_at);
 
 CREATE TABLE benchmark_task_run (
   id           uuid PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -270,21 +270,18 @@ CREATE TABLE benchmark_task_run (
 );
 CREATE INDEX benchmark_task_run_run_id_idx ON benchmark_task_run (run_id);
 
--- Aggregate result for a submission. Carries denormalized ordering columns.
--- `score` is text (per the draft's string type); ordering by score assumes a
--- numeric-castable value — see §7 open question on score representation.
+-- Aggregate result for a single run. Retries produce new runs, hence new results;
+-- the leaderboard picks the best/latest run's result per submission at query time.
 CREATE TABLE benchmark_result (
   id            uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  benchmark_id  uuid        NOT NULL REFERENCES benchmark(id)            ON DELETE RESTRICT,
-  submission_id uuid        NOT NULL REFERENCES benchmark_submission(id) ON DELETE CASCADE,
-  score         text,                       -- aggregate score (e.g. median pass rate)
+  run_id        uuid          NOT NULL REFERENCES benchmark_run(id) ON DELETE CASCADE,
+  score         numeric,                    -- aggregate score (e.g. median pass rate)
   duration_ms   bigint,                     -- denormalized run duration for order_by=time
   cost_usd      numeric(12,6),              -- denormalized total billed cost for order_by=cost
   error         text,
   artifact      text,                       -- S3 key/URL to the aggregate trace
-  UNIQUE (submission_id)
+  UNIQUE (run_id)                           -- one aggregate result per run
 );
-CREATE INDEX benchmark_result_benchmark_id_idx ON benchmark_result (benchmark_id);
 CREATE INDEX benchmark_result_score_idx        ON benchmark_result (score);
 CREATE INDEX benchmark_result_duration_ms_idx  ON benchmark_result (duration_ms);
 CREATE INDEX benchmark_result_cost_usd_idx     ON benchmark_result (cost_usd);
@@ -293,7 +290,7 @@ CREATE TABLE benchmark_task_result (
   id           uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   result_id    uuid        NOT NULL REFERENCES benchmark_result(id) ON DELETE CASCADE,
   task_id      uuid        NOT NULL REFERENCES benchmark_task(id)   ON DELETE RESTRICT,
-  score        text,                        -- per-task score
+  score        numeric,                     -- per-task score
   duration_ms  bigint,                      -- per-task duration
   cost_usd     numeric(12,6),               -- per-task billed cost
   error        text,
@@ -308,10 +305,13 @@ CREATE INDEX benchmark_task_result_task_id_idx    ON benchmark_task_result (task
 
 Indexes are declared inline in the DDL above. The ones that serve `GET /benchmark` (§4.2) filtering + ordering:
 
-- `benchmark_result`: `(score)`, `(duration_ms)`, `(cost_usd)`, `(benchmark_id)` — ordering by `order_by=score|time|cost`.
+- `benchmark_result`: `(score)`, `(duration_ms)`, `(cost_usd)` — ordering by `order_by=score|time|cost`.
 - `harness_config`: `(content_hash)` — instruction/skills filtering.
 - `benchmark_submission`: `(user_id)`, `(provider_model_id)`, `(variant_id)`, `(harness_config_id)` — filter joins.
-- Join path for the `harness_version` filter: `benchmark_submission.harness_config_id -> harness_config.versioned_harness_id -> versioned_harness.version`.
+- Join paths:
+  - `harness_version` filter: `benchmark_submission.harness_config_id -> harness_config.versioned_harness_id -> versioned_harness.version`.
+  - result → submission → benchmark: `benchmark_result.run_id -> benchmark_run.submission_id -> benchmark_submission.benchmark_id`.
+- Because a submission can have multiple runs (retries), the leaderboard selects the best/latest run's `benchmark_result` per submission before ordering (e.g. via a window function or a correlated subquery on `benchmark_run.completed_at`).
 
 ### 3.6 Storage sizing heuristic
 
@@ -383,7 +383,7 @@ Behavior:
 
 **`GET /benchmark/:id`** — single submission detail (combined status + result).
 
-Returns lifecycle `state` (`queued | provisioning | running | completed | failed`), progress (`tasks_done`, `tasks_total`), aggregate `BenchmarkResult` (score, duration, cost) when available, per-task `BenchmarkTaskResult` summaries, and S3 artifact URLs. Result fields are `null`/omitted until the run completes.
+Returns lifecycle `state` (`queued | provisioning | running | completed | failed`) and progress (`tasks_done`, `tasks_total`) for the submission's latest run, the aggregate `benchmark_result` (score, duration, cost) of the best/latest run when available, per-task `benchmark_task_result` summaries, and S3 artifact URLs. Because a submission can have multiple runs (retries), the response reflects the latest run; prior attempts remain queryable per `benchmark_run`. Result fields are `null`/omitted until a run completes.
 
 **`GET /benchmark`** — the leaderboard collection (filterable + orderable + paginated). Replaces the separate `/leaderboard` route.
 
@@ -478,7 +478,11 @@ GitHub Actions:
 2. **Result write-back latency.** Synchronous internal-API writes may slow benchmarks that wait on DB acknowledgement. Consider async/queued write-back (worker fire-and-forget into a write buffer/queue drained by the API or an ingestion consumer) so execution never blocks on persistence. Decision deferred.
 3. **Aurora ACU bounds & S3 lifecycle thresholds.** Must be set from measured per-run RDS row bytes and S3 trace bytes (§3.6) before production sizing.
 4. **Provider/model cost currency & scale.** `provider_model_api_cost` uses integer per-million fields; confirm units and precision (e.g. micro-dollars) during schema implementation.
-5. **Score representation.** The draft types `score` as a string, kept as `text` in the DDL. `order_by=score` needs a sortable value — a `text` column sorts lexically, not numerically. Decide during implementation whether to store `score` as `numeric` (and what it represents: pass rate 0–1, count, etc.) or keep `text` with a separate numeric ordering column. `benchmark_task_run.task_id` was added (not in the draft) since a task run must identify its task.
+
+**Resolved during design:**
+- `score` is `numeric` on `benchmark_result` and `benchmark_task_result` (was string/text) so `order_by=score` sorts numerically. Confirm what it represents (pass rate 0–1, count, etc.) during implementation.
+- `benchmark_result` attaches to `run_id` (one result per run), not the submission. Retries produce new runs and new results; the leaderboard picks the best/latest run's result per submission. `benchmark_result` no longer carries `submission_id`/`benchmark_id` (reached via `run_id`).
+- `benchmark_task_run.task_id` was added (not in the draft) since a task run must identify its task.
 
 ---
 
