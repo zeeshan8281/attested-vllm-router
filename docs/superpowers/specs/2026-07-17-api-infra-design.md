@@ -343,10 +343,19 @@ Planning midpoint for a real (full-CLI-agent) TB-full run: **~100 MB stored in S
 
 **Conclusions:**
 - **RDS storage is a rounding error** (tens of GB/year). Size Aurora Serverless v2 ACUs for **leaderboard read/query concurrency**, not ingest volume.
-- **S3 is the cost center:** ~3 TB/month midpoint, ~9 TB/month ceiling. Because traces feed training, they stay in **S3 Standard / Standard-IA** (queryable), not Glacier; lifecycle only deep-archives aged partitions. S3 storage + Athena scan cost is the dominant infra line item — see §7.
+- **S3 is the cost center:** ~3 TB/month midpoint, ~9 TB/month ceiling. Traces feed training, so they stay warm (Standard-IA, DuckDB/Athena-queryable) for a bounded window, then transition to Glacier Deep Archive (§3.7). At the midpoint, standing storage climbs ~$70/TB/mo of warm data — retention window is the dominant cost lever.
 - The 30× token variance means per-run size is tail-dominated; provision against the ceiling, not the mean.
 
-> **Action for implementation:** confirm these figures against a representative full-fidelity run (real token counts + gzipped trace bytes) before finalizing S3 lifecycle thresholds and the training-partition layout. The prior committed run JSON (single-digit KB) is the *aggregate metadata* floor, not the trace figure.
+> **Action for implementation:** confirm these figures against a representative full-fidelity run (real token counts + stored Parquet bytes) before finalizing S3 lifecycle thresholds and the corpus partition layout. The prior committed run JSON (single-digit KB) is the *aggregate metadata* floor, not the trace figure.
+
+### 3.7 Trace corpus layout (training data)
+
+Traces are stored as the **training corpus**, laid out for both cheap selection queries and full-fidelity training loads.
+
+- **Format — Parquet, one row per task-run.** Flat metadata columns (`run_id`, `task_id`, `submission_id`, `benchmark`, `variant`, `provider_model`, `harness`, `harness_version`, `content_hash`, `score`, `input_tokens`, `output_tokens`, `cache_read_tokens`, `duration_ms`, `cost_usd`, `started_at`, `completed_at`) **plus a verbatim `trace_json` column** holding the complete transcript (all LLM request/response bodies + tool I/O). The transcript is stored **as-is in a single column** — *not* shredded into rigid nested columns — to preserve fidelity and tolerate trace-shape drift across agents/providers. Parquet + zstd compression supersedes the earlier gzip assumption (sizing in §3.6 still holds as an upper bound).
+- **Partitioning — Hive-style** `s3://<traces-bucket>/corpus/benchmark=<name>/date=<YYYY-MM-DD>/…parquet`. Enables partition pruning + column projection so a selection query scans only the partitions/columns it needs.
+- **Query — DuckDB-first.** Query the Parquet directly from S3 via DuckDB `httpfs` (`read_parquet('s3://…/benchmark=terminal_bench/date=2026-*/**/*.parquet')`): filter on metadata columns cheaply (S3 GET cost only, no per-query engine fee), then read `trace_json` for the selected rows to train. **Glue Data Catalog + Athena are optional** — the identical Parquet files are Athena-queryable if managed shared SQL is later wanted — and are **not provisioned in v1 Terraform**.
+- **Selection pattern:** query metadata columns → get matching rows (which already carry the `trace_json`, or a pointer if the transcript is offloaded to a sidecar object for very large traces) → feed to the training loader.
 
 ---
 
@@ -444,10 +453,9 @@ All infrastructure is declarative Terraform, applied exclusively through CI (Git
 - **VPC** — public + private subnets across AZs, NAT gateway for private egress.
 - **Aurora PostgreSQL Serverless v2** — cluster in private subnets; autoscaling ACUs; credentials in Secrets Manager; accessed only from the API and internal-route writers.
 - **S3** —
-  - `traces` bucket: full-fidelity benchmark run + local iteration-loop trace logs (artifact columns reference these). Written as **partitioned JSONL/Parquet** (by `benchmark/date`) so it doubles as a queryable **training corpus** (§3.6), not opaque per-run blobs. Kept in **Standard / Standard-IA** (not Glacier) so it stays trainable; lifecycle only deep-archives aged partitions.
+  - `traces` bucket: full-fidelity trace corpus as **Parquet** (one row per task-run, verbatim `trace_json` column + flat metadata), partitioned Hive-style by `benchmark/date` (layout in §3.7). Doubles as the **training corpus**, queried **DuckDB-first** (`httpfs`) directly from S3. Lifecycle: **Standard-IA warm for ~12 months** (queryable/trainable) → **Glacier Deep Archive** for aged partitions (permanent cold retention, restorable for future training refreshes; **nothing deleted**).
   - `harness-config` bucket: raw `instruction`/`skills` overlay bodies keyed by `content_hash`.
-  - Lifecycle policies per §3.6.
-- **Glue Data Catalog + Athena** — schema/partitions over the `traces` bucket so the training corpus is queryable without a separate warehouse. A **redaction / secret + PII scan** step runs before a trace enters the training partition (traces contain user instruction/skills content and raw agent I/O — see §7).
+- **(Optional) Glue Data Catalog + Athena** — not provisioned in v1. The Parquet corpus is Athena-queryable on the identical files if managed/shared SQL is later wanted; a **redaction / secret + PII scan** step runs before a trace enters the corpus regardless of query engine (traces contain user instruction/skills content and raw agent I/O — see §7).
 - **SQS** — one queue per benchmark (job dispatch); long-poll receives. Cost is negligible at target volume (see §7).
 - **ECS Fargate + ALB** — the stateless Hono API; service autoscaling on CPU / request count; ALB terminates TLS.
 - **Per-benchmark EC2 Auto Scaling Groups** — one ASG per benchmark, each with a benchmark-specific AMI/launch template holding cached artifacts. Target-tracking autoscaling on the benchmark's SQS queue depth. Runs the supervisor daemon that polls SQS, executes the benchmark in Docker, streams traces to S3, and reports metadata to the internal API. Enforces "no instance sharing across benchmarks."
@@ -492,15 +500,17 @@ GitHub Actions:
 
 ## 7. Open Questions / Discussion Topics
 
-1. **Training-corpus storage cost.** At ~1,000 runs/day the `traces` bucket grows ~3 TB/mo (midpoint) to ~9 TB/mo (ceiling); kept warm (Standard/Standard-IA) for training rather than archived. S3 storage + Athena scan is the dominant infra line item — needs a cost review and a retention-window decision for aged partitions.
-2. **Trace redaction / PII & secrets.** Traces contain user instruction/skills content and raw agent I/O, and feed training. Define the redaction/secret-scan step and data-provenance/consent policy before traces enter the training partition.
+1. **Training-corpus storage cost review.** At ~1,000 runs/day the warm corpus grows ~3 TB/mo (midpoint) to ~9 TB/mo (ceiling) during the 12-month warm window before Glacier transition (§3.7). Standing warm-storage cost climbs accordingly (~$70/TB/mo of warm data) — needs a periodic cost review; the warm-window length is the tuning lever.
+2. **Trace redaction / PII & secrets.** Traces contain user instruction/skills content and raw agent I/O, and feed training. Define the redaction/secret-scan step and data-provenance/consent policy before traces enter the corpus.
 3. **Aurora ACU bounds & S3 lifecycle thresholds.** Confirm against a representative full-fidelity run (§3.6) before production sizing.
 4. **Provider/model cost currency & scale.** `provider_model_api_cost` uses integer per-million fields; confirm units and precision (e.g. micro-dollars) during schema implementation.
 
 **Resolved during design:**
 - **SQS cost / queue mechanism:** keep per-benchmark SQS. At ~1,000 runs/day with long-poll receives, request cost is single-digit $/mo — negligible next to S3. No DB-backed/EventBridge alternative needed.
 - **Result write-back:** workers stream traces to S3 directly and report metadata **batched, fire-and-forget** to the internal API (retry with backoff), so the benchmark loop never blocks on DB commits. No separate write-ingestion queue.
-- **Trace fidelity / training:** traces stored at full fidelity as **partitioned JSONL/Parquet** (Glue + Athena queryable), warm-tier, as a first-class training corpus.
+- **Trace fidelity / training corpus:** full-fidelity **Parquet** (one row/task-run, verbatim `trace_json` column + flat metadata; transcript not shredded), partitioned by `benchmark/date` (§3.7).
+- **Query engine:** **DuckDB-first** over Parquet in S3 (`httpfs`; S3 GET cost only). Glue + Athena optional/add-later on the identical files; not provisioned in v1.
+- **Retention:** warm in Standard-IA ~12 months, then aged partitions → Glacier Deep Archive; **nothing deleted**.
 - **Data throughput:** RDS storage is negligible (~20–55 GB/yr) — size Aurora for read/query load, not ingest; S3 is the driver (§3.6 table).
 - `score` is `numeric` on `benchmark_result` and `benchmark_task_result` (was string/text) so `order_by=score` sorts numerically. Confirm what it represents (pass rate 0–1, count, etc.) during implementation.
 - `benchmark_result` attaches to `run_id` (one result per run), not the submission. Retries produce new runs and new results; the leaderboard picks the best/latest run's result per submission. `benchmark_result` no longer carries `submission_id`/`benchmark_id` (reached via `run_id`).
@@ -524,4 +534,4 @@ GitHub Actions:
 - Auth: GitHub OAuth for UI; API keys **and** OAuth device-code for CLI.
 - Keep per-benchmark SQS (cost negligible at ~1,000 runs/day); no DB-backed/EventBridge queue.
 - Write-back: workers stream traces to S3 directly + report metadata batched fire-and-forget to the internal API; no separate write-ingestion queue.
-- Traces stored full-fidelity as partitioned JSONL/Parquet (Glue + Athena), warm-tier, as a training corpus; RDS sized for query load, S3 is the storage driver (~3 TB/mo midpoint at 1,000 runs/day).
+- Trace corpus: full-fidelity **Parquet** (verbatim `trace_json` column + flat metadata, not shredded), partitioned by `benchmark/date`; **DuckDB-first** query over S3, Glue/Athena optional; warm Standard-IA ~12mo → Glacier Deep Archive, never deleted. RDS sized for query load; S3 is the storage driver (~3 TB/mo midpoint at 1,000 runs/day).
