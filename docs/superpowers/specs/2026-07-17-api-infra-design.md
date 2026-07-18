@@ -165,9 +165,10 @@ CREATE UNIQUE INDEX versioned_harness_one_latest_idx
 CREATE TABLE harness_config (
   id                   uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   versioned_harness_id uuid        NOT NULL REFERENCES versioned_harness(id) ON DELETE RESTRICT,
-  instruction          text        NOT NULL,   -- CLAUDE.md-style content (also mirrored to S3 by content_hash)
+  instruction          text        NOT NULL,   -- CLAUDE.md/AGENTS.md-style content (also mirrored to S3 by content_hash)
   skills               jsonb       NOT NULL DEFAULT '{}'::jsonb, -- { skill_name: content } (mirrored to S3)
-  content_hash         text        NOT NULL,   -- hash over (instruction + skills); dedup + leaderboard filter key
+  agents               jsonb       NOT NULL DEFAULT '{}'::jsonb, -- { agent_name: raw_agent_definition_body } (mirrored to S3)
+  content_hash         text        NOT NULL,   -- hash over (instruction + skills + agents); dedup + leaderboard filter key
   created_at           timestamptz NOT NULL DEFAULT now(),
   -- Identical overlays for the same versioned harness reuse one row:
   UNIQUE (versioned_harness_id, content_hash)
@@ -176,7 +177,9 @@ CREATE INDEX harness_config_content_hash_idx ON harness_config (content_hash);
 CREATE INDEX harness_config_versioned_harness_id_idx ON harness_config (versioned_harness_id);
 ```
 
-**Storage of overlay content:** the raw `instruction` and each skill body are uploaded to S3, keyed by `content_hash`. The DB row holds the content itself for query/display convenience *and* the hash used to dedup identical configs and to filter the leaderboard by `instruction`/`skills`. Identical overlays (same `content_hash`) for the same `versioned_harness_id` reuse the existing row.
+**Storage of overlay content:** the raw `instruction`, each skill body, and each **agent-definition** body are uploaded to S3, keyed by `content_hash` (`overlays/<hash>/instruction.md`, `overlays/<hash>/skills/<name>.md`, `overlays/<hash>/agents/<name>.md`). The DB row holds the content itself for query/display convenience *and* the hash used to dedup identical configs and to filter the leaderboard. Identical overlays (same `content_hash`) for the same `versioned_harness_id` reuse the existing row.
+
+**Agent definitions (multi-agent overlays).** A harness such as **opencode** supports *agent definitions* — a primary agent that delegates to named subagents at runtime (opencode's Task tool). Each definition is an overlay file (`.opencode/agents/<name>.md`) with its own frontmatter (model, prompt, permissions, temperature, …), analogous to how a skill is a `SKILL.md` file. These are captured verbatim in the `agents` map — a **third overlay category** parallel to `skills`, not folded into it, because agent definitions carry distinct semantics (notably a per-agent `model`). The harness **tool + version is still singular** (`versioned_harness_id`); multi-agent behavior lives entirely in the overlay, so no change to the harness/versioned-harness model is needed. The models referenced across these definitions are what make a submission **multi-model** (see §3.4).
 
 ### 3.3 Benchmarks, variants, tasks
 
@@ -226,23 +229,39 @@ CREATE INDEX benchmark_variant_task_task_id_idx ON benchmark_variant_task (task_
 
 ### 3.4 Submissions, runs, results
 
-A **BenchmarkSubmission** is one evaluation of one harness config against one benchmark variant with one provider-model. It is the leaderboard unit. `versioned_harness_id` is **not** stored on the submission — it is reached via `harness_config_id -> versioned_harness_id` (single source of truth).
+A **BenchmarkSubmission** is one evaluation of one harness config against one benchmark variant. It is the leaderboard unit. `versioned_harness_id` is **not** stored on the submission — it is reached via `harness_config_id -> versioned_harness_id` (single source of truth).
+
+**Models are multi-valued.** A single submission can span **several provider-models** — a multi-agent overlay (§3.2) may pin a different model per agent definition (e.g. planner=haiku, builder=sonnet). The submission therefore carries:
+- a scalar **`primary_provider_model_id`** (the primary agent's model) — indexed, and the value the leaderboard ranks/filters by (`?model=`);
+- a **`benchmark_submission_model`** join listing **every** distinct model used, including the primary, each tagged with its `role` (`'primary'` or the agent name). This is derived by the API from the harness config's agent definitions at submission time (§4.2), not passed explicitly by the client.
 
 ```sql
 CREATE TABLE benchmark_submission (
-  id                uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  user_id           uuid        NOT NULL REFERENCES "user"(id)            ON DELETE RESTRICT,
-  benchmark_id      uuid        NOT NULL REFERENCES benchmark(id)         ON DELETE RESTRICT,
-  provider_model_id uuid        NOT NULL REFERENCES provider_model(id)    ON DELETE RESTRICT,
-  harness_config_id uuid        NOT NULL REFERENCES harness_config(id)    ON DELETE RESTRICT, -- versioned harness reached via this
-  variant_id        uuid        NOT NULL REFERENCES benchmark_variant(id) ON DELETE RESTRICT,
-  created_at        timestamptz NOT NULL DEFAULT now()
+  id                        uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id                   uuid        NOT NULL REFERENCES "user"(id)            ON DELETE RESTRICT,
+  benchmark_id              uuid        NOT NULL REFERENCES benchmark(id)         ON DELETE RESTRICT,
+  primary_provider_model_id uuid        NOT NULL REFERENCES provider_model(id)    ON DELETE RESTRICT, -- primary agent's model; leaderboard ranking key
+  harness_config_id         uuid        NOT NULL REFERENCES harness_config(id)    ON DELETE RESTRICT, -- versioned harness reached via this
+  variant_id                uuid        NOT NULL REFERENCES benchmark_variant(id) ON DELETE RESTRICT,
+  created_at                timestamptz NOT NULL DEFAULT now()
 );
-CREATE INDEX benchmark_submission_user_id_idx           ON benchmark_submission (user_id);
-CREATE INDEX benchmark_submission_benchmark_id_idx      ON benchmark_submission (benchmark_id);
-CREATE INDEX benchmark_submission_provider_model_id_idx ON benchmark_submission (provider_model_id);
-CREATE INDEX benchmark_submission_harness_config_id_idx ON benchmark_submission (harness_config_id);
-CREATE INDEX benchmark_submission_variant_id_idx        ON benchmark_submission (variant_id);
+CREATE INDEX benchmark_submission_user_id_idx                   ON benchmark_submission (user_id);
+CREATE INDEX benchmark_submission_benchmark_id_idx              ON benchmark_submission (benchmark_id);
+CREATE INDEX benchmark_submission_primary_provider_model_id_idx ON benchmark_submission (primary_provider_model_id);
+CREATE INDEX benchmark_submission_harness_config_id_idx         ON benchmark_submission (harness_config_id);
+CREATE INDEX benchmark_submission_variant_id_idx                ON benchmark_submission (variant_id);
+
+-- Every model used by a submission (primary + one per agent definition that pins a model).
+-- Derived by the API from the harness config's agent definitions at submission time.
+CREATE TABLE benchmark_submission_model (
+  id                uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  submission_id     uuid        NOT NULL REFERENCES benchmark_submission(id) ON DELETE CASCADE,
+  provider_model_id uuid        NOT NULL REFERENCES provider_model(id)       ON DELETE RESTRICT,
+  role              text        NOT NULL,   -- 'primary' or the agent-definition name (e.g. 'reviewer')
+  UNIQUE (submission_id, provider_model_id, role)
+);
+CREATE INDEX benchmark_submission_model_submission_id_idx     ON benchmark_submission_model (submission_id);
+CREATE INDEX benchmark_submission_model_provider_model_id_idx ON benchmark_submission_model (provider_model_id);
 
 -- Which tasks are in scope for this submission (materialized from the variant's task set).
 CREATE TABLE benchmark_submission_task (
@@ -301,6 +320,22 @@ CREATE TABLE benchmark_task_result (
 );
 CREATE INDEX benchmark_task_result_result_id_idx ON benchmark_task_result (result_id);
 CREATE INDEX benchmark_task_result_task_id_idx    ON benchmark_task_result (task_id);
+
+-- Per-model cost/token breakdown for a run's aggregate result (multi-model runs).
+-- benchmark_result.cost_usd remains the rolled-up total (used by order_by=cost);
+-- this table decomposes that total across the models the run actually used.
+CREATE TABLE benchmark_result_model_cost (
+  id                uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  result_id         uuid        NOT NULL REFERENCES benchmark_result(id) ON DELETE CASCADE,
+  provider_model_id uuid        NOT NULL REFERENCES provider_model(id)   ON DELETE RESTRICT,
+  cost_usd          numeric(12,6),
+  input_tokens      bigint,
+  output_tokens     bigint,
+  cache_read_tokens bigint,
+  UNIQUE (result_id, provider_model_id)
+);
+CREATE INDEX benchmark_result_model_cost_result_id_idx        ON benchmark_result_model_cost (result_id);
+CREATE INDEX benchmark_result_model_cost_provider_model_id_idx ON benchmark_result_model_cost (provider_model_id);
 ```
 
 ### 3.5 Indexing for the leaderboard
@@ -308,9 +343,12 @@ CREATE INDEX benchmark_task_result_task_id_idx    ON benchmark_task_result (task
 Indexes are declared inline in the DDL above. The ones that serve `GET /benchmark` (§4.2) filtering + ordering:
 
 - `benchmark_result`: `(score)`, `(duration_ms)`, `(cost_usd)` — ordering by `order_by=score|time|cost`.
-- `harness_config`: `(content_hash)` — instruction/skills filtering.
-- `benchmark_submission`: `(user_id)`, `(provider_model_id)`, `(variant_id)`, `(harness_config_id)` — filter joins.
+- `harness_config`: `(content_hash)` — instruction/skills/agents filtering.
+- `benchmark_submission`: `(user_id)`, `(primary_provider_model_id)`, `(variant_id)`, `(harness_config_id)` — filter joins.
+- `benchmark_submission_model`: `(submission_id)`, `(provider_model_id)` — the `?uses_model=` filter (any-role model match, §4.2).
 - Join paths:
+  - `?model=` filter (primary): `benchmark_submission.primary_provider_model_id -> provider_model`.
+  - `?uses_model=` filter (any role): `benchmark_submission.id -> benchmark_submission_model.provider_model_id`.
   - `harness_version` filter: `benchmark_submission.harness_config_id -> harness_config.versioned_harness_id -> versioned_harness.version`.
   - result → submission → benchmark: `benchmark_result.run_id -> benchmark_run.submission_id -> benchmark_submission.benchmark_id`.
 - Because a submission can have multiple runs (retries), the leaderboard selects the best/latest run's `benchmark_result` per submission before ordering (e.g. via a window function or a correlated subquery on `benchmark_run.completed_at`).
@@ -354,7 +392,7 @@ Planning midpoint for a real (full-coding-agent) TB-full run: **~100 MB stored i
 
 Traces are stored as the **training corpus**, laid out for both cheap selection queries and full-fidelity training loads.
 
-- **Format — Parquet, one row per task-run.** Flat metadata columns (`run_id`, `task_id`, `submission_id`, `benchmark`, `variant`, `provider_model`, `harness`, `harness_version`, `content_hash`, `score`, `input_tokens`, `output_tokens`, `cache_read_tokens`, `duration_ms`, `cost_usd`, `started_at`, `completed_at`, `consent_version`) **plus a verbatim `trace_json` column** holding the complete (redacted) transcript (all LLM request/response bodies + tool I/O). The transcript is stored **as-is in a single column** — *not* shredded into rigid nested columns — to preserve fidelity and tolerate trace-shape drift across agents/providers. `consent_version` stamps the ToS version under which the row was ingested, for row-level provenance. Parquet + zstd compression supersedes the earlier gzip assumption (sizing in §3.6 still holds as an upper bound).
+- **Format — Parquet, one row per task-run.** Flat metadata columns (`run_id`, `task_id`, `submission_id`, `benchmark`, `variant`, `primary_provider_model`, `models_used` (list of `role:model`), `harness`, `harness_version`, `content_hash`, `score`, `input_tokens`, `output_tokens`, `cache_read_tokens`, `duration_ms`, `cost_usd`, `started_at`, `completed_at`, `consent_version`) **plus a verbatim `trace_json` column** holding the complete (redacted) transcript (all LLM request/response bodies + tool I/O). `models_used` records the multi-model composition (§3.4) for corpus-level filtering; `content_hash` covers the full overlay including agent definitions. The transcript is stored **as-is in a single column** — *not* shredded into rigid nested columns — to preserve fidelity and tolerate trace-shape drift across agents/providers. `consent_version` stamps the ToS version under which the row was ingested, for row-level provenance. Parquet + zstd compression supersedes the earlier gzip assumption (sizing in §3.6 still holds as an upper bound).
 - **Partitioning — Hive-style** `s3://<traces-bucket>/corpus/benchmark=<name>/date=<YYYY-MM-DD>/…parquet`. Enables partition pruning + column projection so a selection query scans only the partitions/columns it needs.
 - **Query — DuckDB-first.** Query the Parquet directly from S3 via DuckDB `httpfs` (`read_parquet('s3://…/benchmark=terminal_bench/date=2026-*/**/*.parquet')`): filter on metadata columns cheaply (S3 GET cost only, no per-query engine fee), then read `trace_json` for the selected rows to train. **Glue Data Catalog + Athena are optional** — the identical Parquet files are Athena-queryable if managed shared SQL is later wanted — and are **not provisioned in v1 Terraform**.
 - **Selection pattern:** query metadata columns → get matching rows (which already carry the `trace_json`, or a pointer if the transcript is offloaded to a sidecar object for very large traces) → feed to the training loader.
@@ -409,27 +447,31 @@ Request body:
 ```jsonc
 {
   "benchmark": "benchmark_name",     // resolves -> Benchmark
-  "model": "model_name",             // resolves -> ProviderModel
+  "model": "model_name",             // resolves -> ProviderModel; the PRIMARY agent's model
   "harness": "harness_name",         // resolves -> Harness
   "harness_version": "0.80.9",       // OPTIONAL; if unset, use the VersionedHarness with latest=true
   "variant": "full",                 // resolves -> BenchmarkVariant (was `size`)
   "instruction": "claude_md_content",
-  "skills": { "skill_name": "skill_content" }
+  "skills": { "skill_name": "skill_content" },
+  "agents": { "reviewer": "raw_agent_definition_body" } // OPTIONAL; opencode-style agent definitions
 }
 ```
 
 Behavior:
 1. Authenticate caller → `User`.
-2. Resolve `benchmark`, `model`, `harness`. Resolve `harness_version` to a `VersionedHarness`; if absent, use the `latest=true` row for that harness.
-3. Compute `content_hash` over `instruction + skills`. Upsert `HarnessConfig` for `(versioned_harness_id, content_hash)`; upload raw overlay bodies to S3 keyed by hash.
-4. Resolve `variant` → `BenchmarkVariant`; materialize `BenchmarkSubmissionTask` rows from `BenchmarkVariantTask`.
-5. Create `BenchmarkSubmission` + `BenchmarkRun` (state `queued`).
-6. Enqueue a job onto the benchmark's SQS queue.
-7. Return `{ id }` (the submission id) + `201`.
+2. Resolve `benchmark`, `model` (→ the primary `ProviderModel`), `harness`. Resolve `harness_version` to a `VersionedHarness`; if absent, use the `latest=true` row for that harness.
+3. Compute `content_hash` over `instruction + skills + agents`. Upsert `HarnessConfig` for `(versioned_harness_id, content_hash)`; upload raw overlay bodies (instruction, each skill, each agent definition) to S3 keyed by hash.
+4. **Resolve the model set.** Parse each agent definition in `agents` for a pinned model reference; resolve each distinct referenced model to a `ProviderModel`. An agent definition that names an **unknown** model → `400`. The resulting set = the primary model (role `'primary'`) plus one entry per agent definition that pins a model (role = agent name).
+5. Resolve `variant` → `BenchmarkVariant`; materialize `BenchmarkSubmissionTask` rows from `BenchmarkVariantTask`.
+6. Create `BenchmarkSubmission` (with `primary_provider_model_id`) + the `BenchmarkSubmissionModel` rows from step 4 + a `BenchmarkRun` (state `queued`).
+7. Enqueue a job onto the benchmark's SQS queue.
+8. Return `{ id }` (the submission id) + `201`.
+
+> Model derivation is by design (§3.4): the client sends only the primary `model`; every other model is discovered from the overlay's agent definitions so the recorded model set cannot drift from the config that actually ran.
 
 **`GET /benchmark/:id`** — single submission detail (combined status + result).
 
-Returns lifecycle `state` (`queued | provisioning | running | completed | failed`) and progress (`tasks_done`, `tasks_total`) for the submission's latest run, the aggregate `benchmark_result` (score, duration, cost) of the best/latest run when available, per-task `benchmark_task_result` summaries, and S3 artifact URLs. Because a submission can have multiple runs (retries), the response reflects the latest run; prior attempts remain queryable per `benchmark_run`. Result fields are `null`/omitted until a run completes.
+Returns lifecycle `state` (`queued | provisioning | running | completed | failed`) and progress (`tasks_done`, `tasks_total`) for the submission's latest run, the aggregate `benchmark_result` (score, duration, total cost) of the best/latest run when available, the **per-model cost breakdown** (`benchmark_result_model_cost`) and the submission's **model set** (`benchmark_submission_model`, with roles), per-task `benchmark_task_result` summaries, and S3 artifact URLs. Because a submission can have multiple runs (retries), the response reflects the latest run; prior attempts remain queryable per `benchmark_run`. Result fields are `null`/omitted until a run completes.
 
 **`GET /benchmark`** — the leaderboard collection (filterable + orderable + paginated). Replaces the separate `/leaderboard` route.
 
@@ -438,12 +480,14 @@ Query parameters:
 | Param | Effect |
 |-------|--------|
 | `username` | filter by `User.username` |
-| `model` | filter by `ProviderModel` |
+| `model` | filter by the submission's **primary** model (`BenchmarkSubmission.primary_provider_model_id`) |
+| `uses_model` | filter to submissions that used the model in **any** role (join `BenchmarkSubmissionModel`) |
 | `harness` | filter by `Harness` |
 | `harness_version` | filter by `VersionedHarness.version` (join via HarnessConfig) |
 | `variant` | filter by `BenchmarkVariant.name` |
 | `instruction` | filter by instruction content (via `HarnessConfig.content_hash`) |
 | `skills` | filter by skills content (via `HarnessConfig.content_hash`) |
+| `agents` | filter by agent-definition content (via `HarnessConfig.content_hash`) |
 | `order_by` | `score` \| `time` \| `cost` (maps to `BenchmarkResult.{score, duration_ms, cost_usd}`) |
 | `asc` | boolean; ascending when true, descending otherwise |
 | `limit`, `offset` | pagination |
@@ -454,7 +498,7 @@ Ranking is computed on-read from Aurora using the denormalized `BenchmarkResult`
 
 Worker-only, scoped auth (IAM-derived or queue-scoped token; not user OAuth/API keys).
 
-- `PATCH /internal/runs/:id` — report lifecycle transitions, per-task progress, per-task results (writes `BenchmarkTaskRun`/`BenchmarkTaskResult`), and final aggregate (`BenchmarkResult` incl. `duration_ms`, `cost_usd`), plus S3 artifact keys.
+- `PATCH /internal/runs/:id` — report lifecycle transitions, per-task progress, per-task results (writes `BenchmarkTaskRun`/`BenchmarkTaskResult`), the final aggregate (`BenchmarkResult` incl. `duration_ms`, rolled-up `cost_usd`), the **per-model cost/token breakdown** (writes `BenchmarkResultModelCost`, one row per model the run used), plus S3 artifact keys.
 
 **Write-back model:** workers stream full trace bytes to S3 directly (never through the API). Metadata updates are **batched and reported fire-and-forget** to this route so the benchmark loop never blocks on a DB commit; the worker retries transient failures with backoff. The API owns and validates all DB writes; workers never write the DB directly.
 
@@ -548,6 +592,9 @@ GitHub Actions:
 - `Harness` = bare agent tool; `VersionedHarness` = pinned version (no customization) with a `latest` boolean (partial-unique per `harness_id`).
 - User overlay (`instruction` + `skills`) is a first-class `HarnessConfig` referencing `versioned_harness_id`; raw bodies in S3, `content_hash` for dedup + leaderboard filtering.
 - `BenchmarkSubmission` drops `versioned_harness_id` (reached via `harness_config_id`).
+- **Multi-agent overlays:** `HarnessConfig` gains an `agents` category (opencode-style agent definitions, parallel to `skills`, verbatim bodies mirrored to S3); `content_hash` spans `instruction + skills + agents`. The harness tool+version stays singular.
+- **Multi-model submissions:** a submission spans several models. `BenchmarkSubmission.provider_model_id` → **`primary_provider_model_id`** (leaderboard ranking key); new `BenchmarkSubmissionModel` join lists every model + `role`, **derived by the API from the agent definitions** at submission time. Leaderboard `?model=` matches primary, `?uses_model=` matches any role.
+- **Per-model cost:** new `BenchmarkResultModelCost` (per result × model: cost + tokens); `BenchmarkResult.cost_usd` stays the rolled-up total. Workers report per-model costs in `PATCH /internal/runs/:id`.
 - Merge `/status` + `/result` into `GET /benchmark/:id`.
 - Remove `/leaderboard`; `GET /benchmark` (collection) is the filterable/orderable leaderboard, `GET /benchmark/:id` is detail.
 - `GET /benchmark` supports `order_by (score|time|cost)`, `asc`, and `harness_version`; `score`/`duration_ms`/`cost_usd` are denormalized onto `BenchmarkResult` and per-task onto `BenchmarkTaskResult`.
