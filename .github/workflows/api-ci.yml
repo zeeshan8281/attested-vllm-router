@@ -1,0 +1,36 @@
+name: API CI
+on:
+  pull_request:
+    paths: ['api/**', 'package.json', '.github/workflows/api-ci.yml']
+  push:
+    branches: ['main']
+    paths: ['api/**', 'package.json']
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: arena
+          POSTGRES_PASSWORD: arena
+          POSTGRES_DB: arena
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U arena"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      TEST_DATABASE_URL: postgres://arena:arena@localhost:5432/arena
+      DATABASE_URL: postgres://arena:arena@localhost:5432/arena
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: '1.3.13'
+      - run: bun install
+      - run: cd api && bun run db:migrate
+      - run: cd api && bun run typecheck
+      - run: cd api && bun test
