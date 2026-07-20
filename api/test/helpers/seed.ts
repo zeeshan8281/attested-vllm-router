@@ -1,7 +1,33 @@
+import { and, eq } from "drizzle-orm";
 import type { NodePgDatabase } from "drizzle-orm/node-postgres";
 import * as s from "../../src/db";
 
+// Idempotent within a single test run: the catalog rows (user, models, harnesses,
+// benchmark, variant, tasks) all carry unique names, so a second call reuses the
+// existing rows rather than violating a unique constraint. This lets a test seed
+// several submissions against one shared catalog (see the leaderboard test).
 export async function seedCatalog(db: NodePgDatabase<typeof s>) {
+  const [existingUser] = await db.select().from(s.users).where(eq(s.users.username, "ada")).limit(1);
+  if (existingUser) {
+    const [pm] = await db.select().from(s.providerModels).where(eq(s.providerModels.name, "claude-sonnet")).limit(1);
+    const [pmHaiku] = await db.select().from(s.providerModels).where(eq(s.providerModels.name, "anthropic/claude-haiku-4")).limit(1);
+    const [harness] = await db.select().from(s.harnesses).where(eq(s.harnesses.name, "pi")).limit(1);
+    const [vhOld] = await db.select().from(s.versionedHarnesses).where(and(eq(s.versionedHarnesses.harnessId, harness.id), eq(s.versionedHarnesses.version, "0.79.0"))).limit(1);
+    const [vhLatest] = await db.select().from(s.versionedHarnesses).where(and(eq(s.versionedHarnesses.harnessId, harness.id), eq(s.versionedHarnesses.version, "0.80.9"))).limit(1);
+    const [opencode] = await db.select().from(s.harnesses).where(eq(s.harnesses.name, "opencode")).limit(1);
+    const [vhOpencode] = await db.select().from(s.versionedHarnesses).where(and(eq(s.versionedHarnesses.harnessId, opencode.id), eq(s.versionedHarnesses.version, "1.0.0"))).limit(1);
+    const [benchmark] = await db.select().from(s.benchmarks).where(eq(s.benchmarks.name, "terminal_bench")).limit(1);
+    const [variant] = await db.select().from(s.benchmarkVariants).where(and(eq(s.benchmarkVariants.benchmarkId, benchmark.id), eq(s.benchmarkVariants.name, "full"))).limit(1);
+    const [t1] = await db.select().from(s.benchmarkTasks).where(and(eq(s.benchmarkTasks.benchmarkId, benchmark.id), eq(s.benchmarkTasks.name, "task-1"))).limit(1);
+    const [t2] = await db.select().from(s.benchmarkTasks).where(and(eq(s.benchmarkTasks.benchmarkId, benchmark.id), eq(s.benchmarkTasks.name, "task-2"))).limit(1);
+    return {
+      userId: existingUser.id, benchmarkId: benchmark.id,
+      providerModelId: pm.id, providerModelHaikuId: pmHaiku.id,
+      harnessId: harness.id, variantId: variant.id, vhOld, vhLatest, vhOpencode,
+      tasks: [t1, t2],
+    };
+  }
+
   const [user] = await db.insert(s.users).values({ name: "Ada", username: "ada" }).returning();
   const [creator] = await db.insert(s.modelCreators).values({ name: "Anthropic" }).returning();
   const [sonnet] = await db.insert(s.models).values({ name: "claude-sonnet", creatorId: creator.id }).returning();

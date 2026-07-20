@@ -1,5 +1,5 @@
 import type { OpenAPIHono } from "@hono/zod-openapi";
-import { and, eq } from "drizzle-orm";
+import { and, asc as ascFn, desc, eq, sql } from "drizzle-orm";
 import { z } from "zod";
 import * as schema from "../db/schema";
 import { requireAuth } from "../auth/middleware";
@@ -142,5 +142,75 @@ export function mountBenchmarkRoutes(app: OpenAPIHono) {
       taskResults,
       artifacts: { aggregate: result?.artifact ?? null },
     });
+  });
+
+  app.get("/benchmark", async (c) => {
+    const { db } = c.get("deps");
+    const q = c.req.query();
+    const orderBy = (q.order_by ?? "score") as "score" | "time" | "cost";
+    const ascending = q.asc === "true";
+    const limit = Math.min(Number(q.limit ?? 50) || 50, 200);
+    const offset = Number(q.offset ?? 0) || 0;
+
+    const col = {
+      score: schema.benchmarkResults.score,
+      time: schema.benchmarkResults.durationMs,
+      cost: schema.benchmarkResults.costUsd,
+    }[orderBy];
+
+    const filters = [eq(schema.benchmarkVariants.isRanked, true)];
+    if (q.username) filters.push(eq(schema.users.username, q.username));
+    if (q.model) filters.push(eq(schema.providerModels.name, q.model));
+    if (q.harness) filters.push(eq(schema.harnesses.name, q.harness));
+    if (q.harness_version) filters.push(eq(schema.versionedHarnesses.version, q.harness_version));
+    if (q.variant) filters.push(eq(schema.benchmarkVariants.name, q.variant));
+    if (q.instruction) filters.push(eq(schema.harnessConfigs.instruction, q.instruction));
+    if (q.agents) filters.push(sql`${schema.harnessConfigs.agents}::text = ${q.agents}`);
+    if (q.uses_model) {
+      // any-role match: the submission used a provider_model whose name = uses_model
+      filters.push(sql`EXISTS (
+        SELECT 1 FROM benchmark_submission_model bsm
+        JOIN provider_model pm ON pm.id = bsm.provider_model_id
+        WHERE bsm.submission_id = ${schema.benchmarkSubmissions.id} AND pm.name = ${q.uses_model}
+      )`);
+    }
+
+    // Join the result of each submission's latest completed run via a correlated
+    // condition expressed as raw SQL in the ON clause (Drizzle passes it through).
+    // `providerModels` is joined on the PRIMARY model, so `?model=` matches primary.
+    const rows = await db
+      .select({
+        submissionId: schema.benchmarkSubmissions.id,
+        username: schema.users.username,
+        model: schema.providerModels.name,
+        harness: schema.harnesses.name,
+        harnessVersion: schema.versionedHarnesses.version,
+        variant: schema.benchmarkVariants.name,
+        score: schema.benchmarkResults.score,
+        durationMs: schema.benchmarkResults.durationMs,
+        costUsd: schema.benchmarkResults.costUsd,
+      })
+      .from(schema.benchmarkSubmissions)
+      .innerJoin(schema.users, eq(schema.users.id, schema.benchmarkSubmissions.userId))
+      .innerJoin(schema.providerModels, eq(schema.providerModels.id, schema.benchmarkSubmissions.primaryProviderModelId))
+      .innerJoin(schema.benchmarkVariants, eq(schema.benchmarkVariants.id, schema.benchmarkSubmissions.variantId))
+      .innerJoin(schema.harnessConfigs, eq(schema.harnessConfigs.id, schema.benchmarkSubmissions.harnessConfigId))
+      .innerJoin(schema.versionedHarnesses, eq(schema.versionedHarnesses.id, schema.harnessConfigs.versionedHarnessId))
+      .innerJoin(schema.harnesses, eq(schema.harnesses.id, schema.versionedHarnesses.harnessId))
+      .innerJoin(
+        schema.benchmarkResults,
+        sql`${schema.benchmarkResults.runId} = (
+          SELECT br.id FROM benchmark_run br
+          WHERE br.submission_id = ${schema.benchmarkSubmissions.id}
+          ORDER BY br.completed_at DESC NULLS LAST
+          LIMIT 1
+        )`,
+      )
+      .where(and(...filters))
+      .orderBy(ascending ? ascFn(col) : desc(col))
+      .limit(limit)
+      .offset(offset);
+
+    return c.json({ rows, limit, offset });
   });
 }
