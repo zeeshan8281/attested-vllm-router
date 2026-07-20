@@ -9,5 +9,6 @@ export const DOCS_NAV: { href: string; label: string; blurb: string }[] = [
   { href: "/docs/integrity", label: "Integrity & anti-abuse", blurb: "Why the numbers can be trusted" },
   { href: "/docs/reading", label: "Reading the site", blurb: "Leaderboard, frontier, heatmap, run detail" },
   { href: "/docs/iterate", label: "Iterating locally", blurb: "The fast local loop before you submit" },
+  { href: "/docs/referrals", label: "Referrals", blurb: "Invite people, earn iteration budget" },
   { href: "/docs/faq", label: "FAQ", blurb: "Common questions" },
 ];
