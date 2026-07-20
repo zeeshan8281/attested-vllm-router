@@ -58,6 +58,27 @@ export default function InvitePage() {
         <div className="statcard"><span className="statcard__n">{summary.qualified}</span><span className="statcard__l">qualified referrals</span></div>
         <div className="statcard"><span className="statcard__n">{summary.qualified}/{summary.cappedAt}</span><span className="statcard__l">toward the cap</span></div>
       </div>
+
+      <h3 className="invite-h">Your current budget</h3>
+      <table className="docs-table">
+        <thead><tr><th>Resource</th><th>Total</th><th>From referrals</th></tr></thead>
+        <tbody>
+          <tr>
+            <td>Smoke runs / day</td>
+            <td>{summary.budget.smokeRunsPerDay}</td>
+            <td className="metric-strong">+{summary.budget.fromReferrals.smokeRunsPerDay}</td>
+          </tr>
+          <tr>
+            <td>Full-run credits</td>
+            <td>{summary.budget.fullRunCredits}</td>
+            <td className="metric-strong">+{summary.budget.fromReferrals.fullRunCredits}</td>
+          </tr>
+        </tbody>
+      </table>
+      <p className="muted" style={{ marginTop: 8 }}>
+        Referral budget expires 30 days after it&apos;s earned, and pays out only when a referee
+        lands their first submission that beats the baseline. It never affects your rank.
+      </p>
     </div>
   );
 }
