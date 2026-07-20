@@ -85,4 +85,62 @@ export function mountBenchmarkRoutes(app: OpenAPIHono) {
 
     return c.json({ id: submission.id }, 201);
   });
+
+  app.get("/benchmark/:id", async (c) => {
+    const { db } = c.get("deps");
+    const id = c.req.param("id");
+
+    const [submission] = await db.select().from(schema.benchmarkSubmissions).where(eq(schema.benchmarkSubmissions.id, id)).limit(1);
+    if (!submission) return c.json({ error: "not found" }, 404);
+
+    const models = await db
+      .select({ role: schema.benchmarkSubmissionModels.role, providerModelId: schema.benchmarkSubmissionModels.providerModelId })
+      .from(schema.benchmarkSubmissionModels)
+      .where(eq(schema.benchmarkSubmissionModels.submissionId, id));
+
+    const submissionTasks = await db
+      .select({ id: schema.benchmarkSubmissionTasks.id })
+      .from(schema.benchmarkSubmissionTasks)
+      .where(eq(schema.benchmarkSubmissionTasks.submissionId, id));
+    const tasksTotal = submissionTasks.length;
+
+    const runs = await db.select().from(schema.benchmarkRuns)
+      .where(eq(schema.benchmarkRuns.submissionId, id))
+      .orderBy(schema.benchmarkRuns.completedAt);
+    const latest = runs.at(-1);
+
+    if (!latest) {
+      return c.json({ id, state: "queued", tasksDone: 0, tasksTotal, models, result: null, modelCosts: [], taskResults: [], artifacts: {} });
+    }
+
+    const [result] = await db.select().from(schema.benchmarkResults).where(eq(schema.benchmarkResults.runId, latest.id)).limit(1);
+    const taskRuns = await db.select().from(schema.benchmarkTaskRuns).where(eq(schema.benchmarkTaskRuns.runId, latest.id));
+    const tasksDone = taskRuns.filter((tr) => tr.completedAt !== null).length;
+
+    let state: string;
+    if (!latest.startedAt) state = "queued";
+    else if (!latest.completedAt) state = "running";
+    else state = result?.error ? "failed" : "completed";
+
+    const taskResults = result
+      ? await db.select().from(schema.benchmarkTaskResults).where(eq(schema.benchmarkTaskResults.resultId, result.id))
+      : [];
+    const modelCosts = result
+      ? await db.select().from(schema.benchmarkResultModelCosts).where(eq(schema.benchmarkResultModelCosts.resultId, result.id))
+      : [];
+
+    return c.json({
+      id,
+      state,
+      tasksDone,
+      tasksTotal,
+      models,
+      result: result
+        ? { score: result.score, durationMs: result.durationMs, costUsd: result.costUsd, error: result.error }
+        : null,
+      modelCosts,
+      taskResults,
+      artifacts: { aggregate: result?.artifact ?? null },
+    });
+  });
 }
