@@ -482,3 +482,8 @@ table.board tbody tr.leader td:first-child { box-shadow: inset 3px 0 0 #d4a017; 
 .docs-models li { font-family: var(--font-mono); font-size: 13px; }
 .docs-faq dt { font-weight: 600; font-size: 15px; margin-top: 14px; }
 .docs-faq dd { margin: 4px 0 0; color: var(--color-muted-foreground); font-size: 15px; line-height: 1.6; max-width: 680px; }
+
+/* ─────────────────────────  Invite / referrals  ───────────────────────── */
+.invite-h { font-family: var(--font-heading); font-size: 16px; margin: 28px 0 10px; }
+.invite-link { display: flex; gap: 8px; max-width: 520px; }
+.invite-link input { flex: 1; font-family: var(--font-mono); font-size: 13px; padding: 8px 12px; border: 1px solid var(--color-border); border-radius: var(--radius-lg); background: var(--color-secondary); color: var(--color-foreground); }
