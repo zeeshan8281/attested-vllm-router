@@ -18,6 +18,35 @@ const CreateBody = z.object({
 });
 
 export function mountBenchmarkRoutes(app: OpenAPIHono) {
+  app.get("/benchmark/catalog", async (c) => {
+    const { db } = c.get("deps");
+    const benches = await db.select({ id: schema.benchmarks.id, name: schema.benchmarks.name }).from(schema.benchmarks);
+    const variantRows = await db
+      .select({ benchmark: schema.benchmarks.name, variant: schema.benchmarkVariants.name })
+      .from(schema.benchmarkVariants)
+      .innerJoin(schema.benchmarks, eq(schema.benchmarks.id, schema.benchmarkVariants.benchmarkId));
+    const modelRows = await db.select({ name: schema.providerModels.name }).from(schema.providerModels);
+    const harnessRows = await db.select({ name: schema.harnesses.name }).from(schema.harnesses);
+    const latestRows = await db
+      .select({ harness: schema.harnesses.name, version: schema.versionedHarnesses.version })
+      .from(schema.versionedHarnesses)
+      .innerJoin(schema.harnesses, eq(schema.harnesses.id, schema.versionedHarnesses.harnessId))
+      .where(eq(schema.versionedHarnesses.latest, true));
+
+    const variants: Record<string, string[]> = {};
+    for (const r of variantRows) (variants[r.benchmark] ??= []).push(r.variant);
+    const latest_harness_version: Record<string, string> = {};
+    for (const r of latestRows) latest_harness_version[r.harness] = r.version;
+
+    return c.json({
+      benchmarks: benches.map((b) => b.name),
+      variants,
+      models: modelRows.map((m) => m.name),
+      harnesses: harnessRows.map((h) => h.name),
+      latest_harness_version,
+    });
+  });
+
   app.post("/benchmark", requireAuth(), async (c) => {
     const { db, overlays, queue } = c.get("deps");
     const parsed = CreateBody.safeParse(await c.req.json().catch(() => null));
@@ -141,6 +170,29 @@ export function mountBenchmarkRoutes(app: OpenAPIHono) {
       modelCosts,
       taskResults,
       artifacts: { aggregate: result?.artifact ?? null },
+    });
+  });
+
+  app.get("/benchmark/:id/config", async (c) => {
+    const { db } = c.get("deps");
+    const [row] = await db
+      .select({
+        instruction: schema.harnessConfigs.instruction,
+        skills: schema.harnessConfigs.skills,
+        agents: schema.harnessConfigs.agents,
+        harnessVersion: schema.versionedHarnesses.version,
+      })
+      .from(schema.benchmarkSubmissions)
+      .innerJoin(schema.harnessConfigs, eq(schema.harnessConfigs.id, schema.benchmarkSubmissions.harnessConfigId))
+      .innerJoin(schema.versionedHarnesses, eq(schema.versionedHarnesses.id, schema.harnessConfigs.versionedHarnessId))
+      .where(eq(schema.benchmarkSubmissions.id, c.req.param("id")))
+      .limit(1);
+    if (!row) return c.json({ error: "not found" }, 404);
+    return c.json({
+      instruction: row.instruction,
+      skills: row.skills,
+      agents: row.agents,
+      harness_version: row.harnessVersion,
     });
   });
 

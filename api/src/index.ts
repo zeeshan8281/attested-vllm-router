@@ -4,6 +4,7 @@ import { buildApp } from "./app";
 import { loadEnv } from "./env";
 import { createDb } from "./db";
 import { makeS3OverlayStore } from "./services/s3";
+import { makeS3TraceStore } from "./services/trace";
 import { makeSqsJobQueue } from "./services/sqs";
 
 const env = loadEnv();
@@ -15,6 +16,7 @@ const app = buildApp({
   db,
   env,
   overlays: makeS3OverlayStore(s3, env.OVERLAY_BUCKET),
+  traces: makeS3TraceStore(s3, env.TRACES_RAW_BUCKET),
   queue: makeSqsJobQueue(sqs, env.QUEUE_URL_PREFIX),
 });
 

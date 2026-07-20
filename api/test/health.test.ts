@@ -4,6 +4,7 @@ import { buildApp } from "../src/app";
 const deps = {
   db: {} as never,
   overlays: { putOverlay: async () => {} },
+  traces: { putTrace: async () => {} },
   queue: { enqueue: async () => {} },
   env: {} as never,
 };

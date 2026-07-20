@@ -1,9 +1,11 @@
 import type { OpenAPIHono } from "@hono/zod-openapi";
 import { and, eq } from "drizzle-orm";
+import { z } from "zod";
 import * as schema from "../db/schema";
 import { requireAuth } from "../auth/middleware";
 import { createApiKey } from "../auth/apiKeys";
-import { buildAuthorizeUrl, exchangeCode, upsertUserFromGithub } from "../auth/github";
+import { CONSENT_VERSION } from "../auth/consent";
+import { buildAuthorizeUrl, exchangeCode, upsertUserFromGithub, startDeviceAuthorization, pollDeviceToken, fetchGithubProfile } from "../auth/github";
 
 export function mountAuthRoutes(app: OpenAPIHono) {
   app.post("/auth/keys", requireAuth(), async (c) => {
@@ -49,6 +51,36 @@ export function mountAuthRoutes(app: OpenAPIHono) {
     return c.json({ userId });
   });
 
-  app.post("/auth/device", (c) => c.json({ error: "not_implemented" }, 501));
-  app.post("/auth/device/token", (c) => c.json({ error: "not_implemented" }, 501));
+  app.post("/auth/device", async (c) => {
+    const { env, githubFetch } = c.get("deps");
+    const auth = await startDeviceAuthorization(env, githubFetch);
+    return c.json(auth, 200);
+  });
+
+  app.post("/auth/device/token", async (c) => {
+    const { env, db, githubFetch } = c.get("deps");
+    const body = await c.req.json<{ device_code?: string }>().catch(() => ({}) as { device_code?: string });
+    if (!body.device_code) return c.json({ error: "missing device_code" }, 400);
+    const poll = await pollDeviceToken(env, body.device_code, githubFetch);
+    if (poll.status === "pending") return c.json({ pending: true }, 200);
+    if (poll.status === "error") return c.json({ error: poll.code }, 400);
+    const profile = await fetchGithubProfile(poll.accessToken, githubFetch);
+    const userId = await upsertUserFromGithub(db, profile);
+    const created = await createApiKey(db, userId, "device-code login");
+    return c.json(created, 200);
+  });
+
+  const ConsentBody = z.object({ share: z.boolean() });
+  app.patch("/auth/consent", requireAuth(), async (c) => {
+    const { db } = c.get("deps");
+    const parsed = ConsentBody.safeParse(await c.req.json().catch(() => null));
+    if (!parsed.success) return c.json({ error: "invalid body", issues: parsed.error.issues }, 400);
+    const share = parsed.data.share;
+    const consentAt = share ? new Date() : null;
+    const consentVersion = share ? CONSENT_VERSION : null;
+    await db.update(schema.users)
+      .set({ trainingConsentAt: consentAt, trainingConsentVersion: consentVersion })
+      .where(eq(schema.users.id, c.get("userId")));
+    return c.json({ share, consentVersion, consentAt });
+  });
 }

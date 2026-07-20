@@ -2,6 +2,7 @@ import { buildApp } from "../../src/app";
 import type { Deps } from "../../src/deps";
 import { withTestDb } from "./db";
 import type { OverlayStore } from "../../src/services/s3";
+import type { TraceStore } from "../../src/services/trace";
 import type { JobQueue, JobMessage } from "../../src/services/sqs";
 
 export function fakeOverlays(): OverlayStore & { calls: unknown[] } {
@@ -12,12 +13,17 @@ export function fakeQueue(): JobQueue & { jobs: { benchmark: string; job: JobMes
   const jobs: { benchmark: string; job: JobMessage }[] = [];
   return { jobs, async enqueue(benchmark, job) { jobs.push({ benchmark, job }); } };
 }
+export function fakeTraces(): TraceStore & { calls: { userId: string; contentHash: string; name: string; body: Buffer }[] } {
+  const calls: { userId: string; contentHash: string; name: string; body: Buffer }[] = [];
+  return { calls, async putTrace(userId, contentHash, name, body) { calls.push({ userId, contentHash, name, body }); } };
+}
 
 export async function makeTestApp(overrides: Partial<Deps> = {}) {
   const { db, reset, pool } = await withTestDb();
   const deps: Deps = {
     db,
     overlays: overrides.overlays ?? fakeOverlays(),
+    traces: overrides.traces ?? fakeTraces(),
     queue: overrides.queue ?? fakeQueue(),
     env: overrides.env ?? ({ INTERNAL_API_SECRET: "test-internal" } as never),
     ...overrides,
