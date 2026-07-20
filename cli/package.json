@@ -1,0 +1,21 @@
+{
+  "name": "@harness-arena/cli",
+  "private": true,
+  "type": "module",
+  "bin": {
+    "arena": "src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "bun test",
+    "compile": "bun build --compile src/index.ts --outfile dist/arena"
+  },
+  "dependencies": {
+    "zod": "^3.23.0",
+    "@iarna/toml": "^2.2.5"
+  },
+  "devDependencies": {
+    "@types/bun": "^1.3.14",
+    "typescript": "5.6.3"
+  }
+}
