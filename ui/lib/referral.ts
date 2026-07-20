@@ -1,6 +1,21 @@
 // Referral program logic. Pure functions — no DB, no framework — so it's trivially testable.
 // A referral grants extra ITERATION budget (bench runs), never any score advantage.
 
+// The shareable invite link for a login.
+export function referralLink(login: string, origin: string): string {
+  return `${origin.replace(/\/$/, "")}/join/${referralCode(login)}`;
+}
+
+// Everything the Invite panel needs for one user.
+export interface ReferralSummary {
+  code: string;
+  invited: number;                 // referees attributed
+  qualified: number;               // referees who hit their first eligible submission
+  cappedAt: number;                // REWARD.maxQualifiedReferrals
+  budget: Budget;                  // current effective budget
+  pending: { referee: string }[];  // attributed but not yet qualified
+}
+
 export type ReferralStatus = "pending" | "qualified" | "reversed";
 
 export interface Referral {
