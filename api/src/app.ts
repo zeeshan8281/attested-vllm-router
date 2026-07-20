@@ -3,6 +3,7 @@ import type { Deps } from "./deps";
 import { mountAuthRoutes } from "./routes/auth";
 import { mountBenchmarkRoutes } from "./routes/benchmark";
 import { mountInternalRoutes } from "./routes/internal";
+import { mountOpenApi } from "./openapi";
 
 export function buildApp(deps: Deps): OpenAPIHono {
   const app = new OpenAPIHono();
@@ -14,5 +15,6 @@ export function buildApp(deps: Deps): OpenAPIHono {
   mountAuthRoutes(app);
   mountBenchmarkRoutes(app);
   mountInternalRoutes(app, deps.env.INTERNAL_API_SECRET);
+  mountOpenApi(app);
   return app;
 }

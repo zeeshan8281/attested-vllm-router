@@ -8,7 +8,7 @@ import { buildAuthorizeUrl, exchangeCode, upsertUserFromGithub } from "../auth/g
 export function mountAuthRoutes(app: OpenAPIHono) {
   app.post("/auth/keys", requireAuth(), async (c) => {
     const { db } = c.get("deps");
-    const body = await c.req.json<{ name?: string }>().catch(() => ({}));
+    const body = await c.req.json<{ name?: string }>().catch(() => ({}) as { name?: string });
     const created = await createApiKey(db, c.get("userId"), body.name ?? "api key");
     return c.json(created, 201);
   });

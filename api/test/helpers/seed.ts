@@ -1,12 +1,13 @@
 import { and, eq } from "drizzle-orm";
 import type { NodePgDatabase } from "drizzle-orm/node-postgres";
+import type * as schema from "../../src/db/schema";
 import * as s from "../../src/db";
 
 // Idempotent within a single test run: the catalog rows (user, models, harnesses,
 // benchmark, variant, tasks) all carry unique names, so a second call reuses the
 // existing rows rather than violating a unique constraint. This lets a test seed
 // several submissions against one shared catalog (see the leaderboard test).
-export async function seedCatalog(db: NodePgDatabase<typeof s>) {
+export async function seedCatalog(db: NodePgDatabase<typeof schema>) {
   const [existingUser] = await db.select().from(s.users).where(eq(s.users.username, "ada")).limit(1);
   if (existingUser) {
     const [pm] = await db.select().from(s.providerModels).where(eq(s.providerModels.name, "claude-sonnet")).limit(1);

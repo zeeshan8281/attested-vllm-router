@@ -45,7 +45,7 @@ describe("POST /benchmark", () => {
       }),
     });
     expect(res.status).toBe(201);
-    const { id } = await res.json();
+    const { id } = (await res.json()) as any;
 
     const subs = await t.deps.db.select().from(benchmarkSubmissions).where(eq(benchmarkSubmissions.id, id));
     expect(subs.length).toBe(1);
@@ -78,7 +78,7 @@ describe("POST /benchmark", () => {
       }),
     });
     expect(res.status).toBe(201);
-    const { id } = await res.json();
+    const { id } = (await res.json()) as any;
     const models = await t.deps.db.select().from(benchmarkSubmissionModels).where(eq(benchmarkSubmissionModels.submissionId, id));
     const byRole = Object.fromEntries(models.map((m) => [m.role, m.providerModelId]));
     expect(Object.keys(byRole).sort()).toEqual(["primary", "reviewer"]);

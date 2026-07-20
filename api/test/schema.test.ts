@@ -1,13 +1,13 @@
 import { describe, expect, it } from "bun:test";
 import * as schema from "../src/db/schema";
-import { getTableName, isTable } from "drizzle-orm";
+import { getTableName, is, Table } from "drizzle-orm";
 
 describe("schema", () => {
   it("declares every spec table with the exact SQL name", () => {
     const names = new Set(
       Object.values(schema)
-        .filter((v: unknown): v is Parameters<typeof getTableName>[0] => isTable(v))
-        .map((t) => getTableName(t)),
+        .filter((v): boolean => is(v, Table))
+        .map((t) => getTableName(t as unknown as Table)),
     );
     for (const expected of [
       "user", "api_key", "model_creator", "model", "provider", "provider_model",

@@ -24,12 +24,12 @@ describe("auth routes", () => {
       body: JSON.stringify({ name: "ci" }),
     });
     expect(create.status).toBe(201);
-    const created = await create.json();
+    const created = (await create.json()) as any;
     expect(created.token).toContain("arena_");
 
     const list = await t.app.request("/auth/keys", { headers: auth() });
     expect(list.status).toBe(200);
-    expect((await list.json()).keys.length).toBe(2);
+    expect(((await list.json()) as any).keys.length).toBe(2);
 
     const del = await t.app.request(`/auth/keys/${created.id}`, { method: "DELETE", headers: auth() });
     expect(del.status).toBe(204);

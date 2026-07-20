@@ -22,7 +22,7 @@ async function createSubmission() {
     headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
     body: JSON.stringify({ benchmark: "terminal_bench", model: "claude-sonnet", harness: "pi", variant: "full", instruction: "x", skills: {} }),
   });
-  return (await res.json()).id as string;
+  return ((await res.json()) as any).id as string;
 }
 
 describe("GET /benchmark/:id", () => {
@@ -30,7 +30,7 @@ describe("GET /benchmark/:id", () => {
     const id = await createSubmission();
     const res = await t.app.request(`/benchmark/${id}`);
     expect(res.status).toBe(200);
-    const body = await res.json();
+    const body = (await res.json()) as any;
     expect(body.state).toBe("queued");
     expect(body.tasksTotal).toBe(2);
     expect(body.result).toBeNull();
@@ -43,7 +43,7 @@ describe("GET /benchmark/:id", () => {
     await t.deps.db.update(s.benchmarkRuns).set({ startedAt: new Date(), completedAt: new Date() }).where(eq(s.benchmarkRuns.id, run.id));
     await t.deps.db.insert(s.benchmarkResults).values({ runId: run.id, score: "0.75", durationMs: 1200, costUsd: "1.234567" });
     const res = await t.app.request(`/benchmark/${id}`);
-    const body = await res.json();
+    const body = (await res.json()) as any;
     expect(body.state).toBe("completed");
     expect(Number(body.result.score)).toBe(0.75);
     expect(body.result.durationMs).toBe(1200);
