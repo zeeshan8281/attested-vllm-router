@@ -1,6 +1,7 @@
 import { OpenAPIHono } from "@hono/zod-openapi";
 import type { Deps } from "./deps";
 import { mountAuthRoutes } from "./routes/auth";
+import { mountBenchmarkRoutes } from "./routes/benchmark";
 
 export function buildApp(deps: Deps): OpenAPIHono {
   const app = new OpenAPIHono();
@@ -10,5 +11,6 @@ export function buildApp(deps: Deps): OpenAPIHono {
   });
   app.get("/health", (c) => c.json({ status: "ok" }));
   mountAuthRoutes(app);
+  mountBenchmarkRoutes(app);
   return app;
 }
