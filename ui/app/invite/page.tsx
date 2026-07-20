@@ -52,6 +52,12 @@ export default function InvitePage() {
 
       <h3 className="invite-h">Your invite link</h3>
       <CopyLink link={link} />
+
+      <div className="statcards" style={{ marginTop: 24 }}>
+        <div className="statcard"><span className="statcard__n">{summary.invited}</span><span className="statcard__l">people invited</span></div>
+        <div className="statcard"><span className="statcard__n">{summary.qualified}</span><span className="statcard__l">qualified referrals</span></div>
+        <div className="statcard"><span className="statcard__n">{summary.qualified}/{summary.cappedAt}</span><span className="statcard__l">toward the cap</span></div>
+      </div>
     </div>
   );
 }
