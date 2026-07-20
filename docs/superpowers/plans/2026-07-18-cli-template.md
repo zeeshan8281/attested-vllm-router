@@ -4,21 +4,35 @@
 
 **Goal:** Build the `arena` CLI (a Bun-compiled standalone binary), its `curl | bash` installer with per-agent skill install, and the canonical template repo, per `docs/superpowers/specs/2026-07-18-cli-template-design.md`.
 
-**Architecture:** A `cli/` Bun workspace package is a thin, stateless client of the Harness Arena API. It assembles a template repo's fixed files (`AGENTS.md` + `skills/**` + `agents/**`) into the API's `HarnessConfig` shape (`instruction` + `skills` + `agents`), computes a canonical `content_hash` from a shared workspace module, lints locally, and calls the API over an injected HTTP transport. A `shared/` package holds the canonical `contentHash` so the CLI and the (future) `api/` package can never drift. Everything is tested against fake transports and temp dirs; real harbor+pi execution and real HTTP are behind injected seams.
+**Architecture:** A `cli/` package is a thin, stateless client of the Harness Arena API. It assembles a template repo's fixed files (`AGENTS.md` + `skills/**` + `agents/**`) into the API's `HarnessConfig` shape (`instruction` + `skills` + `agents`), computes a `content_hash` byte-identical to the API's, lints locally, and calls the API over an injected HTTP transport. Everything is tested against fake transports and temp dirs; real harbor+pi execution and real HTTP are behind injected seams.
 
 **Tech Stack:** Bun 1.3+ (runtime, workspace manager, test runner — runs TypeScript natively, no build step for tests), TypeScript 5.6 strict, Zod for manifest/response validation, `@iarna/toml` (or Bun's TOML support) for `arena.toml`, `bun build --compile` for the standalone binary, POSIX `sh` for `install.sh`.
+
+## Coordination with the live `api-infra` work (READ FIRST)
+
+The `api/` package is being built **concurrently** on the same branch lineage (`spec/api-infra`, worktree `.worktrees/api-spec`). As of this revision it already ships: a root `package.json` (`workspaces: ["api"]`) + committed `bun.lock`; `contentHash(instruction, skills, agents)` at `api/src/lib/hash.ts` (3 **positional** args — NOT a single object); `POST /benchmark`, `GET /benchmark/:id`, `GET /benchmark` (leaderboard), and auth routes. To avoid conflicts and duplication:
+
+- **Do NOT edit `api/**` or the root `package.json`/`bun.lock`** while the api agent is active. Those files are owned by that effort.
+- **`cli/` is a STANDALONE package** for now: it has its own `package.json` + its own `bun install` and is **not** added to the root `workspaces` array yet. This keeps the CLI build independent of the root workspace the api agent owns.
+- **`contentHash` is MIRRORED, not shared, in phase 1.** The CLI defines `cli/src/lib/hash.ts` with the **exact same signature and serialization** as `api/src/lib/hash.ts` (`contentHash(instruction, skills, agents)`), pinned by a byte-identical fixture test. The eventual `shared/` extraction (Phase 3) is a mechanical swap because the signature already matches — deferred until the api agent reaches a stopping point and we can safely touch `package.json` + `api/src/lib/`.
+- **Leaderboard shapes are taken from the ACTUAL route** (`api/src/routes/benchmark.ts`), not from the design prose: `GET /benchmark` uses `limit`/`offset` (NOT `page`), `asc` is the literal string `"true"`, response rows use keys `submissionId`, `username`, `model`, `harness`, `harnessVersion`, `variant`, `score`, `durationMs`, `costUsd`, and there is **no `skills` filter** (only `instruction` and `agents` content filters plus `username`/`model`/`uses_model`/`harness`/`harness_version`/`variant`).
+
+### Phased build order
+
+- **Phase 1 — API-shape-independent (build now, no `api/` or root edits):** Task 1 (standalone `cli/` package), Task 2 (mirror `contentHash`), Task 3 (manifest), Task 4 (assemble), Task 5 (lint), Task 8 (config + repo), Task 14 (agent registry + skill install).
+- **Phase 2 — API-coupled (build after the api routes stabilize):** Task 6 (types/transport — using the corrected leaderboard shapes), Task 7 (client — `limit`/`offset`/`asc="true"`), Tasks 9–13 (auth/fork/lint-cmd/submit/run/browse), Task 16 (installer, needs the compiled binary).
+- **Phase 3 — Reconciliation (coordinate with the api agent):** extract `cli/src/lib/hash.ts` → `shared/`, repoint `api/` to import it, add `"cli"` (and `"shared"`) to the root `workspaces`. Add the four missing API endpoints (Appendix A). Task 15 (dispatcher) + Task 17 (template repo) land here.
 
 ## Global Constraints
 
 - **Runtime:** Bun 1.3+. Bun runs TypeScript natively — no `tsx`/`ts-node`, no build step for tests. Tests use `bun test`.
-- **Workspace:** root `package.json` with `"workspaces": ["shared", "cli"]` (and `"api"` when it lands); Bun-managed (`bun.lock`). Do NOT add `ui/`, `kit/`, or `legacy/`.
+- **Workspace (phase 1):** `cli/` is a STANDALONE package with its own `package.json` + `bun install`; it is NOT added to the root `workspaces` array yet (the api agent owns the root `package.json`). Phase 3 adds `"cli"`/`"shared"` to root workspaces.
 - **CLI package location:** `cli/` at repo root. All CLI TypeScript lives under `cli/src/`.
-- **Shared package location:** `shared/` at repo root. Holds only cross-package pure helpers (`contentHash`). No I/O, no deps beyond `node:crypto`.
-- **TypeScript:** strict mode on. `noEmit` for typecheck. Match `api/tsconfig.json` conventions (target ES2022, module ESNext, moduleResolution bundler, `types: ["bun-types"]`).
+- **TypeScript:** strict mode on. `noEmit` for typecheck. Match `api/tsconfig.json` conventions (target ES2022, module ESNext, moduleResolution bundler, `types: ["bun-types"]`, `esModuleInterop`, `resolveJsonModule`, `isolatedModules`, `skipLibCheck`).
 - **Config dir:** `~/.config/arena/config.json` holds `{ apiBase, token, consentShare }`. `ARENA_API_KEY` env var overrides the stored token.
 - **Overlay caps (mirror the API):** assembled overlay total ≤ 1 MB, ≤ 200 files; only `AGENTS.md`, `skills/**/SKILL.md`, and `agents/**.md` contribute.
-- **content_hash algorithm (canonical, defined in Task 2):** `sha256` (hex) over a deterministic UTF-8 serialization of `{ instruction, skills, agents }` with object keys sorted lexicographically. This exact function is the one the API must also use.
-- **API contract:** the CLI targets the routes in `2026-07-17-api-infra-design.md` §4. `POST /benchmark` body is `{ benchmark, model, harness, harness_version?, variant, instruction, skills, agents? }`; the **run tier (local/lightweight/full) is expressed by the `variant` field**, not a separate endpoint. Two endpoints the API spec does NOT yet define (fork config-fetch, local-trace upload) are specified in Appendix A and MUST be added to the API spec; the CLI is built and tested against fakes for them now.
+- **content_hash (mirror the API EXACTLY):** `contentHash(instruction, skills, agents)` — three positional args. Serialization: `sha256Hex(JSON.stringify({ instruction, skills: sortedEntries(skills), agents: sortedEntries(agents) }))` where `sortedEntries(m) = Object.keys(m).sort().map(k => [k, m[k]])`. Byte-identical to `api/src/lib/hash.ts`; pinned by a fixture test. Phase 3 extracts this to `shared/`.
+- **API contract:** the CLI targets the ACTUAL routes in `api/src/routes/*.ts` (design prose in `2026-07-17-api-infra-design.md` §4 is secondary where they differ). `POST /benchmark` body is `{ benchmark, model, harness, harness_version?, variant, instruction, skills, agents }`; the **run tier (local/lightweight/full) is expressed by the `variant` field**, not a separate endpoint. `GET /benchmark` leaderboard uses `limit`/`offset` + `asc="true"` and camelCase row keys (see Coordination section). Four endpoints the API does NOT yet define (config-fetch, trace upload, catalog, consent-set) are specified in Appendix A and MUST be added; the CLI is built and tested against fakes for them (Phase 2).
 - **Never fabricate:** if an API shape is uncertain, it is defined in Appendix A and tested via a fake transport — never guessed at call sites.
 - **Secrets:** never log tokens or provider keys.
 - **Commit after every task** with conventional-commit messages (`feat:`, `test:`, `chore:`, `docs:`).
@@ -138,54 +152,15 @@ describe("cli entry", () => {
 Run: `bun test cli/test/smoke.test.ts`
 Expected: FAIL — cannot resolve `../src/index`.
 
-- [ ] **Step 3: Create the root workspace manifest**
+- [ ] **Step 3: (Phase 1) Do NOT touch the root `package.json`**
 
-`package.json` (root):
-```json
-{
-  "name": "harness-arena-clients",
-  "private": true,
-  "workspaces": ["shared", "cli"]
-}
-```
+The root `package.json` already exists (`workspaces: ["api"]`) and is owned by the live api-infra work. Leave it. `cli/` is a standalone package with its own install.
 
-- [ ] **Step 4: Create the shared package**
+- [ ] **Step 4: (Phase 1) No `shared/` package yet**
 
-`shared/package.json`:
-```json
-{
-  "name": "@harness-arena/shared",
-  "private": true,
-  "type": "module",
-  "main": "src/index.ts",
-  "exports": { ".": "./src/index.ts" }
-}
-```
+`contentHash` is mirrored in `cli/src/lib/hash.ts` (Task 2), not extracted to `shared/`. The `shared/` extraction is Phase 3.
 
-`shared/tsconfig.json`:
-```json
-{
-  "compilerOptions": {
-    "target": "ES2022",
-    "lib": ["ES2022"],
-    "module": "ESNext",
-    "moduleResolution": "bundler",
-    "types": ["bun-types"],
-    "strict": true,
-    "isolatedModules": true,
-    "skipLibCheck": true,
-    "noEmit": true
-  },
-  "include": ["src/**/*.ts", "test/**/*.ts"]
-}
-```
-
-`shared/src/index.ts`:
-```ts
-export {};
-```
-
-- [ ] **Step 5: Create the cli package**
+- [ ] **Step 5: Create the standalone cli package**
 
 `cli/package.json`:
 ```json
@@ -200,7 +175,6 @@ export {};
     "compile": "bun build --compile src/index.ts --outfile dist/arena"
   },
   "dependencies": {
-    "@harness-arena/shared": "workspace:*",
     "zod": "^3.23.0",
     "@iarna/toml": "^2.2.5"
   },
@@ -271,21 +245,110 @@ if (import.meta.main) {
 }
 ```
 
-- [ ] **Step 7: Install and run the test**
+- [ ] **Step 7: Install (standalone) and run the test**
 
-Run: `bun install && bun test cli/test/smoke.test.ts`
-Expected: install writes root `bun.lock`; test PASSES (`2 pass`).
+Run: `cd cli && bun install && cd .. && bun test cli/test/smoke.test.ts`
+Expected: install writes `cli/bun.lock` (NOT the root lockfile); test PASSES (`2 pass`).
 
 - [ ] **Step 8: Commit**
 
 ```bash
-git add package.json bun.lock shared cli
-git commit -m "feat(cli): bootstrap bun workspace, shared package, arena entry"
+git add cli
+git commit -m "feat(cli): bootstrap standalone cli package + arena entry"
 ```
 
 ---
 
-## Task 2: Canonical `contentHash` in `shared`
+## Task 2: Mirror `contentHash` in `cli/src/lib/hash.ts`
+
+**Files:**
+- Create: `cli/src/lib/hash.ts`
+- Test: `cli/test/hash.test.ts`
+
+**Interfaces:**
+- Consumes: nothing (only `node:crypto`).
+- Produces: `contentHash(instruction: string, skills: Record<string,string>, agents: Record<string,string>): string` and `sha256Hex(input: string): string` — byte-identical to `api/src/lib/hash.ts` (three positional args; `sortedEntries` serialization). Phase 3 extracts this to `shared/` and repoints both packages.
+
+- [ ] **Step 1: Write the failing test**
+
+`cli/test/hash.test.ts` — asserts the SAME behaviors as `api/test/hash.test.ts` PLUS a frozen golden vector so any serialization drift from the api is caught:
+```ts
+import { describe, expect, it } from "bun:test";
+import { contentHash, sha256Hex } from "../src/lib/hash";
+
+describe("hash (mirror of api/src/lib/hash.ts)", () => {
+  it("sha256Hex is stable", () => {
+    expect(sha256Hex("abc")).toBe(sha256Hex("abc"));
+    expect(sha256Hex("abc")).not.toBe(sha256Hex("abd"));
+  });
+
+  it("contentHash is independent of skill/agent key order", () => {
+    const a = contentHash("inst", { b: "2", a: "1" }, { y: "9", x: "8" });
+    const b = contentHash("inst", { a: "1", b: "2" }, { x: "8", y: "9" });
+    expect(a).toBe(b);
+  });
+
+  it("contentHash changes when any overlay part changes", () => {
+    expect(contentHash("x", {}, {})).not.toBe(contentHash("y", {}, {}));
+    expect(contentHash("x", {}, {})).not.toBe(contentHash("x", { s: "1" }, {}));
+    expect(contentHash("x", {}, {})).not.toBe(contentHash("x", {}, { a: "1" }));
+  });
+
+  it("matches the frozen golden vector (byte-identical to api serialization)", () => {
+    // Independently derived: sha256Hex(JSON.stringify({ instruction:"be cheap",
+    //   skills:[["a","sa"],["b","sb"]], agents:[["reviewer","ra"]] }))
+    // Compute once with `bun repl` using api/src/lib/hash.ts and paste the hex here.
+    const golden = "<PASTE 64-HEX FROM api contentHash('be cheap',{a:'sa',b:'sb'},{reviewer:'ra'})>";
+    expect(contentHash("be cheap", { a: "sa", b: "sb" }, { reviewer: "ra" })).toBe(golden);
+  });
+});
+```
+> Before running, compute the golden value from the ACTUAL api impl (`bun -e 'import {contentHash} from "./api/src/lib/hash"; console.log(contentHash("be cheap",{a:"sa",b:"sb"},{reviewer:"ra"}))'`) and paste it in. This freezes CLI↔API parity.
+
+- [ ] **Step 2: Run test to verify it fails**
+
+Run: `bun test cli/test/hash.test.ts`
+Expected: FAIL — cannot resolve `../src/lib/hash`.
+
+- [ ] **Step 3: Implement hash.ts (copy the api impl verbatim)**
+
+`cli/src/lib/hash.ts`:
+```ts
+import { createHash } from "node:crypto";
+
+export function sha256Hex(input: string): string {
+  return createHash("sha256").update(input).digest("hex");
+}
+
+export function contentHash(
+  instruction: string,
+  skills: Record<string, string>,
+  agents: Record<string, string>,
+): string {
+  const sorted = (m: Record<string, string>) => Object.keys(m).sort().map((k) => [k, m[k]]);
+  return sha256Hex(JSON.stringify({ instruction, skills: sorted(skills), agents: sorted(agents) }));
+}
+```
+
+- [ ] **Step 4: Run test to verify it passes**
+
+Run: `bun test cli/test/hash.test.ts`
+Expected: PASS (`4 pass`).
+
+- [ ] **Step 5: Commit**
+
+```bash
+git add cli/src/lib/hash.ts cli/test/hash.test.ts
+git commit -m "feat(cli): mirror api contentHash (3-arg) with frozen parity vector"
+```
+
+---
+
+## Task 2-OLD (superseded): Canonical `contentHash` in `shared`
+
+> Superseded by Task 2 above. The `shared/` extraction is deferred to Phase 3
+> (reconciliation) to avoid touching `api/` + root `package.json` while the api
+> agent is active. Kept below for the eventual extraction reference.
 
 **Files:**
 - Create: `shared/src/hash.ts`
@@ -561,7 +624,7 @@ git commit -m "feat(cli): arena.toml manifest parsing + catalog validation"
 - Test: `cli/test/assemble.test.ts`, fixtures under `cli/test/fixtures/repo-ok/`
 
 **Interfaces:**
-- Consumes: `contentHash` from `@harness-arena/shared`.
+- Consumes: `contentHash` from `../lib/hash` (Task 2 mirror).
 - Produces:
   - `type AssembledConfig = { instruction: string; skills: Record<string,string>; agents: Record<string,string>; content_hash: string }`.
   - `class AssembleError extends Error`.
@@ -592,7 +655,7 @@ review diffs
 import { describe, expect, it } from "bun:test";
 import { join } from "node:path";
 import { assemble, AssembleError } from "../src/assemble";
-import { contentHash } from "@harness-arena/shared";
+import { contentHash } from "../src/lib/hash";
 
 const OK = join(import.meta.dir, "fixtures", "repo-ok");
 
@@ -607,7 +670,7 @@ describe("assemble", () => {
   it("computes the shared content_hash", () => {
     const cfg = assemble(OK);
     expect(cfg.content_hash).toBe(
-      contentHash({ instruction: cfg.instruction, skills: cfg.skills, agents: cfg.agents }),
+      contentHash(cfg.instruction, cfg.skills, cfg.agents),
     );
   });
 
@@ -628,7 +691,7 @@ Expected: FAIL — cannot resolve `../src/assemble`.
 ```ts
 import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
-import { contentHash } from "@harness-arena/shared";
+import { contentHash } from "./lib/hash";
 
 export class AssembleError extends Error {}
 
@@ -676,7 +739,7 @@ export function assemble(repoRoot: string): AssembledConfig {
     Object.values(agents).reduce((n, s) => n + Buffer.byteLength(s), 0);
   if (bytes > MAX_BYTES) throw new AssembleError(`overlay exceeds 1 MB (${bytes} bytes)`);
 
-  return { instruction, skills, agents, content_hash: contentHash({ instruction, skills, agents }) };
+  return { instruction, skills, agents, content_hash: contentHash(instruction, skills, agents) };
 }
 ```
 
@@ -1456,7 +1519,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fork } from "../src/commands/fork";
 import { assemble } from "../src/assemble";
-import { contentHash } from "@harness-arena/shared";
+import { contentHash } from "../src/lib/hash";
 import type { ArenaClient } from "../src/api/client";
 
 describe("fork", () => {
@@ -1474,7 +1537,7 @@ describe("fork", () => {
     expect(readFileSync(join(repo, "arena.toml"), "utf8")).toContain('harness_version = "0.80.9"');
 
     const reassembled = assemble(repo);
-    expect(reassembled.content_hash).toBe(contentHash({ instruction: fetched.instruction, skills: fetched.skills, agents: fetched.agents }));
+    expect(reassembled.content_hash).toBe(contentHash(fetched.instruction, fetched.skills, fetched.agents));
   });
 });
 ```
