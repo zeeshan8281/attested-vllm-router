@@ -1,6 +1,38 @@
 // Referral program logic. Pure functions — no DB, no framework — so it's trivially testable.
 // A referral grants extra ITERATION budget (bench runs), never any score advantage.
 
+export type ReferralStatus = "pending" | "qualified" | "reversed";
+
+export interface Referral {
+  referrer: string;   // github login
+  referee: string;    // github login (unique — one referral per referee)
+  status: ReferralStatus;
+  qualifying_run_id?: string;
+}
+
+// The payout gate: a referral qualifies the first time the referee lands an ELIGIBLE
+// (baseline-beating) submission — and only up to the per-referrer cap. Returns the grant to
+// write for the referrer, or null if nothing pays out (not eligible, already qualified, capped).
+export function qualifyReferral(
+  ref: Referral,
+  refereeSubmissionEligible: boolean,
+  referrerQualifiedCount: number,
+  now: string,
+): BudgetGrant | null {
+  if (ref.status !== "pending") return null;
+  if (!refereeSubmissionEligible) return null;
+  if (referrerQualifiedCount >= REWARD.maxQualifiedReferrals) return null;
+  const expires = new Date(now);
+  expires.setUTCDate(expires.getUTCDate() + REWARD.expiryDays);
+  return {
+    source: "referral",
+    smoke_runs: REWARD.smokeRunsPerDay,
+    full_credits: REWARD.fullRunCredits,
+    expires_at: expires.toISOString(),
+    created_at: now,
+  };
+}
+
 export type GrantSource = "base" | "referral" | "admin" | "clawback";
 
 // Append-only budget ledger. Effective budget = sum of non-expired grants per kind.

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { referralCode, effectiveBudget, type BudgetGrant } from "./referral";
+import { referralCode, effectiveBudget, qualifyReferral, REWARD, type BudgetGrant, type Referral } from "./referral";
 
 test("referralCode is deterministic and case-insensitive", () => {
   assert.equal(referralCode("octocat"), referralCode("OctoCat"));
@@ -32,4 +32,20 @@ test("effectiveBudget applies clawback and never goes negative", () => {
     g({ source: "clawback", smoke_runs: -5 }),
   ], "2026-07-20");
   assert.equal(b.smokeRunsPerDay, 0);
+});
+
+const pending: Referral = { referrer: "octocat", referee: "mona", status: "pending" };
+
+test("qualifyReferral pays out only on an eligible submission, under the cap", () => {
+  const grant = qualifyReferral(pending, true, 0, "2026-07-20T00:00:00.000Z");
+  assert.ok(grant);
+  assert.equal(grant!.smoke_runs, REWARD.smokeRunsPerDay);
+  assert.equal(grant!.full_credits, REWARD.fullRunCredits);
+  assert.ok(grant!.expires_at! > "2026-07-20");
+});
+
+test("qualifyReferral withholds when ineligible, already qualified, or capped", () => {
+  assert.equal(qualifyReferral(pending, false, 0, "2026-07-20T00:00:00.000Z"), null);
+  assert.equal(qualifyReferral({ ...pending, status: "qualified" }, true, 0, "2026-07-20T00:00:00.000Z"), null);
+  assert.equal(qualifyReferral(pending, true, REWARD.maxQualifiedReferrals, "2026-07-20T00:00:00.000Z"), null);
 });
