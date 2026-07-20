@@ -1,0 +1,21 @@
+name: Terraform CI
+on:
+  pull_request:
+    paths: ['terraform/**', '.github/workflows/terraform-ci.yml']
+  push:
+    branches: ['main']
+    paths: ['terraform/**']
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: '1.14.9'
+      - run: terraform -chdir=terraform/environments/dev fmt -check -recursive ../..
+      - run: terraform -chdir=terraform/environments/dev init -backend=false
+      - run: terraform -chdir=terraform/environments/dev validate
+      - uses: terraform-linters/setup-tflint@v4
+      - run: cd terraform && tflint --init && tflint --recursive
