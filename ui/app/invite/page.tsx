@@ -1,7 +1,25 @@
 "use client";
+import { useState } from "react";
 import { useSession, signIn } from "next-auth/react";
 import { demoReferralSummary } from "@/lib/referral-demo";
 import { referralLink } from "@/lib/referral";
+
+function CopyLink({ link }: { link: string }) {
+  const [copied, setCopied] = useState(false);
+  return (
+    <div className="invite-link">
+      <input readOnly value={link} onFocus={(e) => e.currentTarget.select()} />
+      <button
+        className="btn btn--default"
+        onClick={async () => {
+          try { await navigator.clipboard.writeText(link); setCopied(true); setTimeout(() => setCopied(false), 1500); } catch {}
+        }}
+      >
+        {copied ? "Copied ✓" : "Copy"}
+      </button>
+    </div>
+  );
+}
 
 export default function InvitePage() {
   const { data: session, status } = useSession();
@@ -31,6 +49,9 @@ export default function InvitePage() {
         Every person you refer who lands their first qualifying submission earns you more benchmark
         runs to tune with. It never changes your score — only how much you can experiment.
       </p>
+
+      <h3 className="invite-h">Your invite link</h3>
+      <CopyLink link={link} />
     </div>
   );
 }
