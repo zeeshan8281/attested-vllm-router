@@ -181,3 +181,43 @@ export type SubmissionRow = typeof submissions.$inferSelect;
 export type RunRow = typeof runs.$inferSelect;
 export type TrialRow = typeof trials.$inferSelect;
 export type TaskResultRow = typeof taskResults.$inferSelect;
+
+// ── referrals ────────────────────────────────────────────────────────────────
+// One row per attributed (referrer → referee) pair. A referee can be referred once
+// (first-touch). Pays out when the referee lands their first eligible submission.
+export const referralStatus = pgEnum("referral_status", ["pending", "qualified", "reversed"]);
+
+export const referrals = pgTable(
+  "referrals",
+  {
+    referrer: text("referrer").notNull(),           // github login
+    referee: text("referee").notNull().primaryKey(), // github login — unique
+    status: referralStatus("status").notNull().default("pending"),
+    qualifying_run_id: text("qualifying_run_id"),
+    created_at: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    qualified_at: timestamp("qualified_at", { withTimezone: true }),
+  },
+  (t) => ({ byReferrer: index("referrals_referrer_idx").on(t.referrer) }),
+);
+
+// ── budget grants (append-only ledger) ───────────────────────────────────────
+// Effective budget = sum of non-expired grants per user. Clawbacks are negative grants.
+export const grantSource = pgEnum("grant_source", ["base", "referral", "admin", "clawback"]);
+
+export const budgetGrants = pgTable(
+  "budget_grants",
+  {
+    id: text("id").primaryKey(),
+    user_login: text("user_login").notNull(),
+    source: grantSource("source").notNull(),
+    smoke_runs: integer("smoke_runs").notNull().default(0),
+    full_credits: integer("full_credits").notNull().default(0),
+    reason: text("reason"),
+    expires_at: timestamp("expires_at", { withTimezone: true }),
+    created_at: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => ({ byUser: index("budget_grants_user_idx").on(t.user_login) }),
+);
+
+export type ReferralRow = typeof referrals.$inferSelect;
+export type BudgetGrantRow = typeof budgetGrants.$inferSelect;
