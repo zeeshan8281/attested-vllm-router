@@ -159,3 +159,10 @@ arena/hidden/
 .env*
 !.env.example
 !**/.env.example
+
+# Terraform
+**/.terraform/*
+*.tfstate
+*.tfstate.*
+crash.log
+crash.*.log
