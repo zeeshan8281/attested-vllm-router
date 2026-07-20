@@ -1,0 +1,5 @@
+{
+  "name": "harness-arena",
+  "private": true,
+  "workspaces": ["api"]
+}
