@@ -157,3 +157,5 @@ arena/hidden/
 .claude/worktrees/
 .vercel
 .env*
+!.env.example
+!**/.env.example
