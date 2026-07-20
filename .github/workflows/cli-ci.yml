@@ -1,10 +1,10 @@
 name: CLI CI
 on:
   pull_request:
-    paths: ['cli/**', '.github/workflows/cli-ci.yml']
+    paths: ['cli/**', 'install/**', '.github/workflows/cli-ci.yml']
   push:
     branches: ['main']
-    paths: ['cli/**']
+    paths: ['cli/**', 'install/**']
 
 jobs:
   test:
@@ -17,3 +17,5 @@ jobs:
       - run: cd cli && bun install
       - run: cd cli && bun run typecheck
       - run: cd cli && bun test
+      - run: cd cli && bun run compile
+      - run: sh install/install.test.sh
