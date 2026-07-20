@@ -2,7 +2,7 @@ import { and, eq } from "drizzle-orm";
 import type { NodePgDatabase } from "drizzle-orm/node-postgres";
 import * as schema from "../db/schema";
 import { generateApiKey } from "../lib/ids";
-import { sha256Hex } from "../lib/hash";
+import { sha256Hex } from "@harness-arena/shared";
 
 type DB = NodePgDatabase<typeof schema>;
 

@@ -11,6 +11,7 @@
     "compile": "bun build --compile src/index.ts --outfile dist/arena"
   },
   "dependencies": {
+    "@harness-arena/shared": "workspace:*",
     "zod": "^3.23.0",
     "@iarna/toml": "^2.2.5"
   },

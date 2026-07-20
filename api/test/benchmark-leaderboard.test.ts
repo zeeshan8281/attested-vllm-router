@@ -2,7 +2,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "bun:test"
 import { makeTestApp } from "./helpers/app";
 import { seedCatalog } from "./helpers/seed";
 import * as s from "../src/db";
-import { contentHash } from "../src/lib/hash";
+import { contentHash } from "@harness-arena/shared";
 
 let t: Awaited<ReturnType<typeof makeTestApp>>;
 

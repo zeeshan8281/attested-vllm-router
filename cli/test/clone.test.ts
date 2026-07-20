@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { clone } from "../src/commands/clone";
+import { clone, clonedDirName, gitRevision } from "../src/commands/clone";
 
 describe("clone", () => {
   it("invokes git clone and warns on stale revision", () => {
@@ -27,5 +27,25 @@ describe("clone", () => {
     });
     expect(code).toBe(128);
     expect(calls[0]).toEqual(["clone", "url", "mine"]);
+  });
+});
+
+describe("clonedDirName", () => {
+  it("uses the explicit dir when given", () => {
+    expect(clonedDirName("https://github.com/x/harness-arena-template", "mine")).toBe("mine");
+  });
+  it("derives the dir from the repo name, stripping .git", () => {
+    expect(clonedDirName("https://github.com/x/harness-arena-template.git")).toBe("harness-arena-template");
+    expect(clonedDirName("git@github.com:x/tmpl")).toBe("tmpl");
+  });
+});
+
+describe("gitRevision", () => {
+  it("returns the trimmed HEAD sha", () => {
+    expect(gitRevision("d", () => "abc123\n")).toBe("abc123");
+  });
+  it("returns undefined when the reader yields nothing or throws", () => {
+    expect(gitRevision("d", () => undefined)).toBeUndefined();
+    expect(gitRevision("d", () => { throw new Error("no git"); })).toBeUndefined();
   });
 });

@@ -76,13 +76,14 @@ export interface DeviceStart {
 // POST /auth/device/token — success mints an ApiKey ({ token, id, prefix }).
 export type DeviceToken = { token: string; id: string; prefix: string } | { pending: true };
 
-// GET /benchmark/catalog (no template_revision in the actual route)
+// GET /benchmark/catalog
 export interface CatalogResponse {
   benchmarks: string[];
   variants: Record<string, string[]>;
   models: string[];
   harnesses: string[];
   latest_harness_version: Record<string, string>;
+  template_revision: string;
 }
 
 // GET /benchmark/:id/config

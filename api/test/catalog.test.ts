@@ -24,4 +24,20 @@ describe("GET /benchmark/catalog", () => {
     const res = await t.app.request("/benchmark/catalog");
     expect(res.status).toBe(200);
   });
+
+  it("exposes the template_revision from env", async () => {
+    const withRev = await makeTestApp({ env: { INTERNAL_API_SECRET: "x", TEMPLATE_REVISION: "abc123" } as never });
+    await withRev.reset();
+    await seedCatalog(withRev.deps.db);
+    const res = await withRev.app.request("/benchmark/catalog");
+    const c = (await res.json()) as any;
+    expect(c.template_revision).toBe("abc123");
+    await withRev.pool.end();
+  });
+
+  it("defaults template_revision to 'unknown' when env is unset", async () => {
+    const res = await t.app.request("/benchmark/catalog");
+    const c = (await res.json()) as any;
+    expect(c.template_revision).toBe("unknown");
+  });
 });

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import { join } from "node:path";
 import { assemble, AssembleError } from "../src/assemble";
-import { contentHash } from "../src/lib/hash";
+import { contentHash } from "@harness-arena/shared";
 
 const OK = join(import.meta.dir, "fixtures", "repo-ok");
 

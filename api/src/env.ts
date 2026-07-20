@@ -9,6 +9,7 @@ const EnvSchema = z.object({
   OVERLAY_BUCKET: z.string().min(1),
   TRACES_RAW_BUCKET: z.string().min(1),
   QUEUE_URL_PREFIX: z.string().min(1),
+  TEMPLATE_REVISION: z.string().optional(),
 });
 
 export type Env = z.infer<typeof EnvSchema>;

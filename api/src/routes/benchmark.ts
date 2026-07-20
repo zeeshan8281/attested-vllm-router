@@ -3,7 +3,7 @@ import { and, asc as ascFn, desc, eq, sql } from "drizzle-orm";
 import { z } from "zod";
 import * as schema from "../db/schema";
 import { requireAuth } from "../auth/middleware";
-import { contentHash } from "../lib/hash";
+import { contentHash } from "@harness-arena/shared";
 import { getAgentModelParser } from "../harness/agentModels";
 
 const CreateBody = z.object({
@@ -19,7 +19,7 @@ const CreateBody = z.object({
 
 export function mountBenchmarkRoutes(app: OpenAPIHono) {
   app.get("/benchmark/catalog", async (c) => {
-    const { db } = c.get("deps");
+    const { db, env } = c.get("deps");
     const benches = await db.select({ id: schema.benchmarks.id, name: schema.benchmarks.name }).from(schema.benchmarks);
     const variantRows = await db
       .select({ benchmark: schema.benchmarks.name, variant: schema.benchmarkVariants.name })
@@ -44,6 +44,7 @@ export function mountBenchmarkRoutes(app: OpenAPIHono) {
       models: modelRows.map((m) => m.name),
       harnesses: harnessRows.map((h) => h.name),
       latest_harness_version,
+      template_revision: env.TEMPLATE_REVISION ?? "unknown",
     });
   });
 

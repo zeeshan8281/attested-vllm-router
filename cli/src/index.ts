@@ -10,6 +10,7 @@ import { loginApiKey, loginDevice } from "./commands/login";
 import { logout } from "./commands/logout";
 import { consent } from "./commands/consent";
 import { clone } from "./commands/clone";
+import { clonedDirName, gitRevision } from "./commands/clone";
 import { fork } from "./commands/fork";
 import { runLint } from "./commands/lint";
 import { submit } from "./commands/submit";
@@ -64,6 +65,10 @@ function parseArgs(argv: string[]): { positionals: string[]; flags: Record<strin
 
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 const gitRunner = (args: string[]): number => spawnSync("git", args, { stdio: "inherit" }).status ?? 1;
+const gitCapture = (args: string[]): string | undefined => {
+  const r = spawnSync("git", args, { stdio: ["ignore", "pipe", "ignore"] });
+  return r.status === 0 ? r.stdout.toString() : undefined;
+};
 
 export async function run(argv: string[], io: Io): Promise<number> {
   const [cmd, ...rest] = argv;
@@ -113,10 +118,26 @@ export async function run(argv: string[], io: Io): Promise<number> {
         return await consent({ home, client, io, share });
       }
 
-      case "clone":
-        // Staleness check (catalogRevision) is deferred until the catalog exposes a
-        // template revision; clone works without it.
-        return clone({ git: gitRunner, dir: positionals[0], templateRepo: TEMPLATE_REPO, io });
+      case "clone": {
+        // Fetch the server's expected template revision (best-effort — clone must
+        // not fail if the catalog is unreachable), then compare it to the freshly
+        // cloned repo's HEAD so a stale template surfaces a warning.
+        let catalogRevision: string | undefined;
+        try {
+          catalogRevision = (await client.catalog()).template_revision;
+        } catch {
+          catalogRevision = undefined;
+        }
+        const dir = clonedDirName(TEMPLATE_REPO, positionals[0]);
+        const code = clone({ git: gitRunner, dir: positionals[0], templateRepo: TEMPLATE_REPO, io });
+        if (code === 0 && catalogRevision) {
+          const repoRevision = gitRevision(dir, gitCapture);
+          if (repoRevision && repoRevision !== catalogRevision) {
+            io.log(`warning: template revision ${repoRevision} is stale vs current ${catalogRevision}`);
+          }
+        }
+        return code;
+      }
 
       case "fork": {
         const id = positionals[0];

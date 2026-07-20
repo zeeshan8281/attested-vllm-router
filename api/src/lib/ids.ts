@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto";
-import { sha256Hex } from "./hash";
+import { sha256Hex } from "@harness-arena/shared";
 
 export function generateApiKey(): { token: string; prefix: string; hashedKey: string } {
   const prefix = randomBytes(6).toString("hex"); // 12 non-secret chars

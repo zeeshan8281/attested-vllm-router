@@ -1,6 +1,6 @@
 import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
-import { contentHash } from "./lib/hash";
+import { contentHash } from "@harness-arena/shared";
 
 export class AssembleError extends Error {}
 

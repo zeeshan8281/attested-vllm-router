@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fork } from "../src/commands/fork";
 import { assemble } from "../src/assemble";
-import { contentHash } from "../src/lib/hash";
+import { contentHash } from "@harness-arena/shared";
 import type { ArenaClient } from "../src/api/client";
 
 describe("fork", () => {

@@ -11,6 +11,7 @@
     "db:migrate": "drizzle-kit migrate"
   },
   "dependencies": {
+    "@harness-arena/shared": "workspace:*",
     "@hono/zod-openapi": "^0.18.0",
     "hono": "^4.6.0",
     "drizzle-orm": "^0.45.2",

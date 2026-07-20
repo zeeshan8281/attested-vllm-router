@@ -1,7 +1,7 @@
 import { describe, expect, it } from "bun:test";
-import { contentHash, sha256Hex } from "../src/lib/hash";
+import { contentHash, sha256Hex } from "../src/index";
 
-describe("hash (mirror of api/src/lib/hash.ts)", () => {
+describe("shared hash (canonical for api + cli)", () => {
   it("sha256Hex is stable", () => {
     expect(sha256Hex("abc")).toBe(sha256Hex("abc"));
     expect(sha256Hex("abc")).not.toBe(sha256Hex("abd"));
@@ -19,9 +19,7 @@ describe("hash (mirror of api/src/lib/hash.ts)", () => {
     expect(contentHash("x", {}, {})).not.toBe(contentHash("x", {}, { a: "1" }));
   });
 
-  it("matches the frozen golden vector (byte-identical to api serialization)", () => {
-    // Derived from api/src/lib/hash.ts:
-    //   contentHash("be cheap", { a: "sa", b: "sb" }, { reviewer: "ra" })
+  it("matches the frozen golden vector (locks the serialization for both api + cli)", () => {
     const golden = "32a6c5e94c7cb9187b73b30886ddbe6e08d3a8e7d79b7865e77d889125e72821";
     expect(contentHash("be cheap", { a: "sa", b: "sb" }, { reviewer: "ra" })).toBe(golden);
   });
