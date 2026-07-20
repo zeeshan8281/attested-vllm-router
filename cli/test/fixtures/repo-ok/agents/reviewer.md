@@ -1,0 +1,4 @@
+---
+model: z-ai/glm-5.2
+---
+review diffs
