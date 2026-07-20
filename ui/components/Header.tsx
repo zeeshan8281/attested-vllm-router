@@ -35,6 +35,7 @@ export default function Header() {
           <Link href="/analytics" className={cls("/analytics")}>Analytics</Link>
           <Link href="/participate" className={cls("/participate")}>Participate</Link>
           {signedIn && <Link href="/submissions" className={cls("/submissions")}>My submissions</Link>}
+          {signedIn && <Link href="/invite" className={cls("/invite")}>Invite</Link>}
           {signedIn ? (
             <button className="btn btn--outline" onClick={() => signOut()}>
               <GitHubMark />
