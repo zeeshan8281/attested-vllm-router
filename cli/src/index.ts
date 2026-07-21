@@ -33,12 +33,12 @@ export interface Io {
 
 const TEMPLATE_REPO = "https://github.com/mcclurejt/harness-arena-template";
 
-const HELP = `arena — harness arena CLI
-  arena login [--api-key <key>] | logout | consent [--share|--no-share]
-  arena clone [dir] | fork <id>
-  arena lint | run --local|--lightweight | submit
-  arena list [--filter k=v ...] | show <id> | status <id>
-  arena update | version`;
+const HELP = `ha — harness arena CLI
+  ha login [--api-key <key>] | logout | consent [--share|--no-share]
+  ha clone [dir] | fork <id>
+  ha lint | run --local|--lightweight | submit
+  ha list [--filter k=v ...] | show <id> | status <id>
+  ha update | version`;
 
 // Parse "--flag value" and boolean "--flag" pairs out of argv, returning the flag
 // map plus leftover positionals (order preserved).
@@ -142,7 +142,7 @@ export async function run(argv: string[], io: Io): Promise<number> {
       case "fork": {
         const id = positionals[0];
         if (!id) {
-          io.error("usage: arena fork <submission-id>");
+          io.error("usage: ha fork <submission-id>");
           return 1;
         }
         return await withRepo((repoRoot) => fork({ client, id, repoRoot, io }));
@@ -157,7 +157,7 @@ export async function run(argv: string[], io: Io): Promise<number> {
       case "run": {
         const mode = flags.local === true ? "local" : flags.lightweight === true ? "lightweight" : undefined;
         if (!mode) {
-          io.error("usage: arena run --local | --lightweight");
+          io.error("usage: ha run --local | --lightweight");
           return 1;
         }
         const tasks = typeof flags.tasks === "string" ? flags.tasks.split(",") : undefined;
@@ -182,7 +182,7 @@ export async function run(argv: string[], io: Io): Promise<number> {
 
       case "show": {
         if (!positionals[0]) {
-          io.error("usage: arena show <submission-id>");
+          io.error("usage: ha show <submission-id>");
           return 1;
         }
         return await show({ client, id: positionals[0], io });
@@ -190,7 +190,7 @@ export async function run(argv: string[], io: Io): Promise<number> {
 
       case "status": {
         if (!positionals[0]) {
-          io.error("usage: arena status <submission-id>");
+          io.error("usage: ha status <submission-id>");
           return 1;
         }
         return await status({ client, id: positionals[0], io });
@@ -198,7 +198,7 @@ export async function run(argv: string[], io: Io): Promise<number> {
 
       case "update": {
         const { installed, skipped } = installSkill({ home, skillBody });
-        io.log(`updated arena skill in: ${installed.join(", ") || "(none)"}`);
+        io.log(`updated ha skill in: ${installed.join(", ") || "(none)"}`);
         if (skipped.length) io.log(`skipped: ${skipped.join(", ")}`);
         io.log("to update the binary, re-run the install script");
         return 0;
