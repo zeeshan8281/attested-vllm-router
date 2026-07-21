@@ -1,18 +1,18 @@
 ---
-name: arena
-description: "Use when working in a Harness Arena template repo (contains arena.toml) or driving the arena CLI improvement loop. Teaches the arena commands and the local → lightweight → full iteration loop; agent-agnostic."
+name: ha
+description: "Use when working in a Harness Arena template repo (contains arena.toml) or driving the ha CLI improvement loop. Teaches the ha commands and the local → lightweight → full iteration loop; agent-agnostic."
 ---
 
 # Harness Arena — improvement loop
 
-You drive the `arena` CLI to lower a harness config's billed inference cost while
+You drive the `ha` CLI to lower a harness config's billed inference cost while
 holding its pass count. The config lives in a template repo: `AGENTS.md`,
 `skills/<name>/SKILL.md`, and `agents/<name>.md`.
 
 ## Answering questions about this repo
 
 When cwd is inside a template repo (an `arena.toml` is present), answer questions
-from the repo's `README.md`, `arena.toml`, and `arena` CLI output — do not guess.
+from the repo's `README.md`, `arena.toml`, and `ha` CLI output — do not guess.
 
 ## The loop
 
