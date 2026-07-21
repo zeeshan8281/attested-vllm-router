@@ -1,5 +1,5 @@
 #!/bin/sh
-# Cross-compile the arena CLI for all four supported targets and emit sha256
+# Cross-compile the ha CLI for all four supported targets and emit sha256
 # checksums. Single source of truth for the release build matrix, called by
 # both .github/workflows/cli-release.yml (publish) and cli-ci.yml (verify).
 #
@@ -13,7 +13,7 @@ set -eu
 OUTDIR="${1:-dist/release}"
 VERSION="${HA_CLI_VERSION:-0.0.0-dev}"
 
-# Bun target -> published asset suffix. install.sh requests arena-<os>-<arch>.
+# Bun target -> published asset suffix. install.sh requests ha-<os>-<arch>.
 TARGETS="bun-darwin-arm64:darwin-arm64 bun-darwin-x64:darwin-x64 bun-linux-arm64:linux-arm64 bun-linux-x64:linux-x64"
 
 mkdir -p "$OUTDIR"
@@ -29,7 +29,7 @@ sha_hex() {
 
 for pair in $TARGETS; do
   target="${pair%%:*}"
-  asset="arena-${pair#*:}"
+  asset="ha-${pair#*:}"
   echo "building ${asset} (${target}) version=${VERSION}"
   bun build --compile --target="$target" \
     --define "process.env.HA_CLI_VERSION=\"${VERSION}\"" \
