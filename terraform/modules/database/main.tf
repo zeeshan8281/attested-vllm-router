@@ -22,7 +22,7 @@ resource "aws_rds_cluster" "this" {
   cluster_identifier          = "${var.name_prefix}-aurora"
   engine                      = "aurora-postgresql"
   engine_mode                 = "provisioned"
-  engine_version              = "16.4"
+  engine_version              = var.engine_version
   database_name               = "arena"
   master_username             = "arena"
   manage_master_user_password = true

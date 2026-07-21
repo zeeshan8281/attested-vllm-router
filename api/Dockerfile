@@ -7,6 +7,7 @@ COPY package.json bun.lock ./
 COPY shared/package.json ./shared/package.json
 COPY api/package.json ./api/package.json
 COPY cli/package.json ./cli/package.json
+COPY worker/package.json ./worker/package.json
 RUN bun install --frozen-lockfile
 
 # Copy the workspaces the API needs.

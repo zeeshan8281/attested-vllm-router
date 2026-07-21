@@ -6,6 +6,12 @@ resource "aws_security_group" "alb" {
   name   = "${var.name_prefix}-alb"
   vpc_id = var.vpc_id
   ingress {
+    from_port   = 80
+    to_port     = 80
+    protocol    = "tcp"
+    cidr_blocks = ["0.0.0.0/0"]
+  }
+  ingress {
     from_port   = 443
     to_port     = 443
     protocol    = "tcp"
@@ -99,6 +105,11 @@ resource "aws_lb_listener" "https" {
   }
 }
 
+resource "aws_cloudwatch_log_group" "api" {
+  name              = "/ecs/${var.name_prefix}-api"
+  retention_in_days = 30
+}
+
 resource "aws_ecs_task_definition" "this" {
   family                   = "${var.name_prefix}-api"
   requires_compatibilities = ["FARGATE"]
@@ -115,6 +126,14 @@ resource "aws_ecs_task_definition" "this" {
       portMappings = [{ containerPort = 8080 }]
       environment  = [for k, v in var.container_env : { name = k, value = v }]
       secrets      = [for k, v in var.container_secrets : { name = k, valueFrom = v }]
+      logConfiguration = {
+        logDriver = "awslogs"
+        options = {
+          "awslogs-group"         = aws_cloudwatch_log_group.api.name
+          "awslogs-region"        = var.container_env["AWS_REGION"]
+          "awslogs-stream-prefix" = "api"
+        }
+      }
     }
   ])
 }

@@ -81,18 +81,22 @@ module "database" {
 }
 
 module "worker_pool" {
-  source                = "../../modules/worker-pool"
-  for_each              = toset(var.benchmarks)
+  source = "../../modules/worker-pool"
+  # Only stand up a pool for benchmarks that have a real AMI. Before an AMI is
+  # baked (WS-A / runbook step 5) the map is empty, so no pool is created — the
+  # launch template rejects a placeholder AMI id, so we cannot pre-create at
+  # desired=0. Set worker_ami_ids to add the pool.
+  for_each              = { for b in var.benchmarks : b => var.worker_ami_ids[b] if contains(keys(var.worker_ami_ids), b) }
   name_prefix           = local.name_prefix
-  benchmark             = each.value
+  benchmark             = each.key
   vpc_id                = module.network.vpc_id
   private_subnet_ids    = module.network.private_subnet_ids
-  ami_id                = lookup(var.worker_ami_ids, each.value, "ami-00000000000000000")
+  ami_id                = each.value
   instance_profile_name = module.iam.worker_instance_profile_name
-  queue_name            = "${local.name_prefix}-${each.value}"
+  queue_name            = "${local.name_prefix}-${each.key}"
   region                = var.region
   api_base              = "http://${module.api.alb_dns_name}"
-  queue_url             = "https://sqs.${var.region}.amazonaws.com/${data.aws_caller_identity.current.account_id}/${local.name_prefix}-${each.value}"
+  queue_url             = "https://sqs.${var.region}.amazonaws.com/${data.aws_caller_identity.current.account_id}/${local.name_prefix}-${each.key}"
   overlay_bucket        = module.storage.overlay_bucket
   traces_raw_bucket     = module.storage.traces_raw_bucket
   secret_prefix         = local.name_prefix
