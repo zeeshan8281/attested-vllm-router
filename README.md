@@ -18,10 +18,10 @@ Make an AI coding agent **as cheap as possible without making it dumber.**
   caching and every secondary effect included. No modeling, no self-reporting.
 
 ```
-install arena CLI → arena login → arena clone (template repo)
-        │  iterate locally (own key, arena run --local)
+install ha CLI → ha login → ha clone (template repo)
+        │  iterate locally (own key, ha run --local)
         ▼
-arena submit  → API: relaxed judge + tripwire gate → enqueue (SQS)
+ha submit  → API: relaxed judge + tripwire gate → enqueue (SQS)
         ▼
 EC2 worker pool → run terminal_bench (harbor + vendored pi) → OpenRouter ledger
         │  score = pass-count; cost = billed dollars; results → Aurora
@@ -41,7 +41,7 @@ leaderboard (GET /benchmark, baseline-qualified, cheapest-first) → web UI
   [`ci-anti-abuse.md`](./docs/ci-anti-abuse.md).
 - **[`competition/`](./competition)** — anti-abuse (tripwire + judge), scoring,
   ledger integration, and the benchmark runner (`runner.mjs`, reused by the EC2 worker).
-- **[`cli/`](./cli)** — the `arena` CLI (`login` / `clone` / `run` / `submit`).
+- **[`cli/`](./cli)** — the `ha` CLI (`login` / `clone` / `run` / `submit`).
 - **[`api/`](./api)** — the Bun/Hono API (submission gate, SQS enqueue, leaderboard).
 - **[`terraform/`](./terraform)** — AWS infra (ECS Fargate API, EC2 worker pool,
   Aurora, SQS, ECR, OIDC).
@@ -52,7 +52,7 @@ The shipped flow is CLI → API → Aurora → SQS → worker → leaderboard. S
 
 | Area | State |
 |---|---|
-| **`cli/`** — `arena` CLI: `login` / `clone` / `run --local` / `submit` | ✅ built + tested; `run --local` needs the user's OpenRouter key + harbor on PATH |
+| **`cli/`** — `ha` CLI: `login` / `clone` / `run --local` / `submit` | ✅ built + tested; `run --local` needs the user's OpenRouter key + harbor on PATH |
 | **`api/`** — Bun/Hono on ECS Fargate; `POST /benchmark` gate → SQS, `GET /benchmark` leaderboard | ✅ built + tested; judge → Anthropic (relaxed); tripwire strings curated |
 | **`competition/`** — anti-abuse, scoring, ledger, `runner.mjs` | ✅ built + tested; the EC2 worker reuses `runner.mjs` |
 | **`ui/`** — React SPA leaderboard, reads the API (`GET /benchmark`) | ✅ DB-driven leaderboard + run detail; no pre-rendered result files |
@@ -65,7 +65,7 @@ grader is preserved under [`legacy/`](./legacy).
 
 ## Get started
 
-Install the `arena` CLI:
+Install the `ha` CLI:
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/mcclurejt/harness-arena/main/install/install.sh | sh
@@ -74,15 +74,15 @@ curl -fsSL https://raw.githubusercontent.com/mcclurejt/harness-arena/main/instal
 Then authenticate, clone the template, iterate, and submit:
 
 ```bash
-arena login                 # device-code GitHub auth
-arena clone                 # clones the entry template (github.com/mcclurejt/harness-arena-template)
+ha login                 # device-code GitHub auth
+ha clone                 # clones the entry template (github.com/mcclurejt/harness-arena-template)
 cd harness-arena-template   # edit AGENTS.md / skills / agents to tune your harness
-arena run --local           # run the benchmark locally (needs OPENROUTER_API_KEY + harbor on PATH)
-arena submit                # send the entry to the API for scoring
+ha run --local           # run the benchmark locally (needs OPENROUTER_API_KEY + harbor on PATH)
+ha submit                # send the entry to the API for scoring
 ```
 
-`arena run --local` shells out to `harbor` with the vendored `pi` harness and bills
-against your own OpenRouter key; nothing is uploaded until you `arena submit`. On
+`ha run --local` shells out to `harbor` with the vendored `pi` harness and bills
+against your own OpenRouter key; nothing is uploaded until you `ha submit`. On
 submit the API screens the entry (tripwire + relaxed judge, blocking only malicious,
 obfuscated, or eval-targeting entries), enqueues it to SQS, and the EC2 worker pool
 runs it and records the ledger to Aurora. Results surface on the leaderboard via
