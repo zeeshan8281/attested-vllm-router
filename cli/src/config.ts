@@ -10,7 +10,7 @@ export interface ArenaConfig {
 const DEFAULTS: ArenaConfig = { apiBase: "https://api.harness-arena.dev", consentShare: false };
 
 export function configPath(home: string): string {
-  return join(home, ".config", "arena", "config.json");
+  return join(home, ".config", "ha", "config.json");
 }
 
 export function loadConfig(home: string): ArenaConfig {
