@@ -17,5 +17,5 @@ jobs:
       - run: cd cli && bun install
       - run: cd cli && bun run typecheck
       - run: cd cli && bun test
-      - run: cd cli && bun run compile
+      - run: sh cli/scripts/build-release.sh
       - run: sh install/install.test.sh

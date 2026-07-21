@@ -1,0 +1,46 @@
+name: CLI Release
+on:
+  push:
+    tags: ['cli-v*']
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: '1.3.13'
+      - run: cd cli && bun install
+      - name: Derive version from tag
+        run: |
+          tag='${{ github.ref_name }}'
+          version="${tag#cli-v}"
+          echo "ARENA_CLI_VERSION=${version}" >> "$GITHUB_ENV"
+          # A pre-release tag carries a hyphen (e.g. 0.2.0-rc1); mark it so
+          # `releases/latest/download` keeps serving the last stable release.
+          case "$version" in
+            *-*) echo "PRERELEASE=true" >> "$GITHUB_ENV" ;;
+            *)   echo "PRERELEASE=false" >> "$GITHUB_ENV" ;;
+          esac
+      - name: Build release binaries
+        run: sh cli/scripts/build-release.sh dist/release
+      - name: Publish to GitHub Release
+        run: |
+          tag='${{ github.ref_name }}'
+          # Idempotent on re-runs: if the release exists, re-assert its
+          # prerelease flag and re-upload assets; otherwise create it. A guard
+          # on `release view` (rather than `create || upload`) keeps a genuine
+          # create failure — bad token, quota, network — surfacing as itself
+          # instead of being masked by a follow-on upload error.
+          if gh release view "$tag" >/dev/null 2>&1; then
+            gh release edit "$tag" --prerelease="$PRERELEASE"
+            gh release upload "$tag" dist/release/* --clobber
+          else
+            gh release create "$tag" dist/release/* --title "$tag" --prerelease="$PRERELEASE"
+          fi

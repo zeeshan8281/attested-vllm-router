@@ -24,7 +24,7 @@ import { harborSpawn } from "./local/spawn";
 import { installSkill } from "./agents/install";
 import skillBody from "./skill/SKILL.md" with { type: "text" };
 
-export const VERSION = "0.1.0";
+export const VERSION = process.env.ARENA_CLI_VERSION ?? "0.0.0-dev";
 
 export interface Io {
   log: (s: string) => void;
