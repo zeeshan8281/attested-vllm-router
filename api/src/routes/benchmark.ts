@@ -265,6 +265,7 @@ export function mountBenchmarkRoutes(app: OpenAPIHono) {
     if (q.harness) filters.push(eq(schema.harnesses.name, q.harness));
     if (q.harness_version) filters.push(eq(schema.versionedHarnesses.version, q.harness_version));
     if (q.variant) filters.push(eq(schema.benchmarkVariants.name, q.variant));
+    if (q.benchmark) filters.push(eq(schema.benchmarks.name, q.benchmark));
     if (q.instruction) filters.push(eq(schema.harnessConfigs.instruction, q.instruction));
     if (q.agents) filters.push(sql`${schema.harnessConfigs.agents}::text = ${q.agents}`);
     if (q.uses_model) {
@@ -287,6 +288,7 @@ export function mountBenchmarkRoutes(app: OpenAPIHono) {
         harness: schema.harnesses.name,
         harnessVersion: schema.versionedHarnesses.version,
         variant: schema.benchmarkVariants.name,
+        benchmark: schema.benchmarks.name,
         score: schema.benchmarkResults.score,
         durationMs: schema.benchmarkResults.durationMs,
         costUsd: schema.benchmarkResults.costUsd,
@@ -295,6 +297,7 @@ export function mountBenchmarkRoutes(app: OpenAPIHono) {
       .innerJoin(schema.users, eq(schema.users.id, schema.benchmarkSubmissions.userId))
       .innerJoin(schema.providerModels, eq(schema.providerModels.id, schema.benchmarkSubmissions.primaryProviderModelId))
       .innerJoin(schema.benchmarkVariants, eq(schema.benchmarkVariants.id, schema.benchmarkSubmissions.variantId))
+      .innerJoin(schema.benchmarks, eq(schema.benchmarks.id, schema.benchmarkVariants.benchmarkId))
       .innerJoin(schema.harnessConfigs, eq(schema.harnessConfigs.id, schema.benchmarkSubmissions.harnessConfigId))
       .innerJoin(schema.versionedHarnesses, eq(schema.versionedHarnesses.id, schema.harnessConfigs.versionedHarnessId))
       .innerJoin(schema.harnesses, eq(schema.harnesses.id, schema.versionedHarnesses.harnessId))
@@ -312,14 +315,19 @@ export function mountBenchmarkRoutes(app: OpenAPIHono) {
       .limit(limit)
       .offset(offset);
 
-    // Frozen baseline for the ranked variant in scope. If multiple ranked variants match
-    // (no explicit ?variant), use the one referenced by the returned rows' variant; for the
-    // launch target there is a single ranked terminal_bench variant.
+    // Frozen baseline for the ranked variant of the benchmark in scope. Scope order:
+    // explicit ?benchmark, else the benchmark of the returned rows (they share one
+    // unless the caller mixes benchmarks with no filter), else the sole ranked
+    // variant (fresh/empty leaderboard).
+    const benchmarkScope = q.benchmark ?? rows[0]?.benchmark;
+    const baselineFilters = [eq(schema.benchmarkVariants.isRanked, true)];
+    if (benchmarkScope) baselineFilters.push(eq(schema.benchmarks.name, benchmarkScope));
     const [baselineRow] = await db
       .select({ baselinePass: schema.benchmarkBaselines.baselinePass })
       .from(schema.benchmarkBaselines)
       .innerJoin(schema.benchmarkVariants, eq(schema.benchmarkVariants.id, schema.benchmarkBaselines.variantId))
-      .where(eq(schema.benchmarkVariants.isRanked, true))
+      .innerJoin(schema.benchmarks, eq(schema.benchmarks.id, schema.benchmarkBaselines.benchmarkId))
+      .where(and(...baselineFilters))
       .limit(1);
     const baselinePass = baselineRow ? Number(baselineRow.baselinePass) : -1;
 

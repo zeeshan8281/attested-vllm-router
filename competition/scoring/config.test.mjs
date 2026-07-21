@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { parseToml, loadConfig, pendingTbd, assertRunnable, assertAllowlistConsistent, activeBenchmark, assertActiveBenchmark, benchmarkSections, assertRankedProtocol } from "./config.mjs";
+import { parseToml, loadConfig, pendingTbd, assertRunnable, assertAllowlistConsistent, activeBenchmark, assertActiveBenchmark, benchmarkSections, assertRankedProtocol, RANKED_TASK_COUNT, CANARY_TASK_COUNT } from "./config.mjs";
 import { ALLOWLIST } from "./integrity.mjs";
 
 test("real competition.toml round-trips", () => {
@@ -12,8 +12,10 @@ test("real competition.toml round-trips", () => {
   assert.equal(c.pi.version, "0.80.9");
   assert.equal(c.pi.sha256.length, 64);
   assert.equal(c.benchmark.concurrency, 4);
-  assert.equal(c.full.tasks.length, 32);
-  assert.equal(new Set(c.full.tasks).size, 32);
+  assert.equal(RANKED_TASK_COUNT, 4);
+  assert.equal(CANARY_TASK_COUNT, 4);
+  assert.equal(c.full.tasks.length, RANKED_TASK_COUNT);
+  assert.equal(new Set(c.full.tasks).size, RANKED_TASK_COUNT);
   assert.deepEqual(c.full.canary_tasks, [
     "fix-git", "query-optimize", "custom-memory-heap-crash", "llm-inference-batching-scheduler",
   ]);
@@ -25,23 +27,28 @@ test("real competition.toml round-trips", () => {
   assert.ok(!c.models.allowlist.includes("moonshotai/kimi-k3"));
   assert.equal(c.models.baseline_model, "z-ai/glm-5.2");
   assert.equal(c.models.ban_free_variants, true);
-  assert.equal(c.smoke.tasks.length, 16);
+  assert.equal(c.smoke.tasks.length, 4);
   assert.equal(c.smoke.cap_usd, 1.5);
   assert.equal(c.full.cap_usd, 10);
   assert.equal(c.submission.max_bytes, 1048576);
   assert.equal(c.judge.model, "claude-sonnet-4-6");
 });
 
-test("ranked protocol is fixed, contains smoke, and stays below 30 minutes", () => {
+test("ranked protocol is fixed, contains smoke, and canary is a ranked subset", () => {
   const c = loadConfig();
   assert.equal(assertRankedProtocol(c), true);
+  assert.deepEqual(c.full.tasks, [
+    "fix-git", "query-optimize", "custom-memory-heap-crash", "llm-inference-batching-scheduler",
+  ]);
+  assert.deepEqual(c.smoke.tasks, c.full.tasks);
+  assert.deepEqual(c.full.canary_tasks, c.full.tasks);
   assert.deepEqual(c.smoke.tasks.filter((task) => !c.full.tasks.includes(task)), []);
   const duplicate = structuredClone(c);
-  duplicate.full.tasks[31] = duplicate.full.tasks[0];
-  assert.throws(() => assertRankedProtocol(duplicate), /32 unique/);
+  duplicate.full.tasks[RANKED_TASK_COUNT - 1] = duplicate.full.tasks[0];
+  assert.throws(() => assertRankedProtocol(duplicate), /4 unique/);
   const invalidCanary = structuredClone(c);
-  invalidCanary.full.canary_tasks[3] = invalidCanary.full.canary_tasks[0];
-  assert.throws(() => assertRankedProtocol(invalidCanary), /4 unique/);
+  invalidCanary.full.canary_tasks[CANARY_TASK_COUNT - 1] = "not-a-ranked-task";
+  assert.throws(() => assertRankedProtocol(invalidCanary), /must be ranked tasks/);
 });
 
 test("M11: real config's TOML allowlist matches models.json exactly (loadConfig asserts it)", () => {

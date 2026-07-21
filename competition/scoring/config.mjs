@@ -139,19 +139,26 @@ export function benchmarkSections(config) {
   return { smoke: config?.smoke ?? {}, full: config?.full ?? {}, prefix: "" };
 }
 
+/** Frozen ranked-protocol sizes. Changing these IS a protocol revision: update
+ *  competition.toml, config.test.mjs, api/drizzle/seed.sql, run
+ *  api/scripts/revise-ranked-variant.ts against the deployed DB, then re-freeze
+ *  smoke.gate / full.eligibility_bar / the DB baseline (see deploy runbook). */
+export const RANKED_TASK_COUNT = 4;
+export const CANARY_TASK_COUNT = 4;
+
 /** Validate the bounded ranked protocol independently of Harbor. */
 export function assertRankedProtocol(config) {
   const tasks = config?.full?.tasks ?? [];
-  if (tasks.length !== 32 || new Set(tasks).size !== 32) {
-    throw new Error(`full.tasks must contain exactly 32 unique task IDs (got ${tasks.length}/${new Set(tasks).size})`);
+  if (tasks.length !== RANKED_TASK_COUNT || new Set(tasks).size !== RANKED_TASK_COUNT) {
+    throw new Error(`full.tasks must contain exactly ${RANKED_TASK_COUNT} unique task IDs (got ${tasks.length}/${new Set(tasks).size})`);
   }
   const smoke = config?.smoke?.tasks ?? [];
   const ranked = new Set(tasks);
   const missingSmoke = smoke.filter((task) => !ranked.has(task));
   if (missingSmoke.length) throw new Error(`full.tasks must include every smoke task: ${missingSmoke.join(", ")}`);
   const canary = config?.full?.canary_tasks ?? [];
-  if (canary.length !== 4 || new Set(canary).size !== 4) {
-    throw new Error(`full.canary_tasks must contain exactly 4 unique task IDs (got ${canary.length}/${new Set(canary).size})`);
+  if (canary.length !== CANARY_TASK_COUNT || new Set(canary).size !== CANARY_TASK_COUNT) {
+    throw new Error(`full.canary_tasks must contain exactly ${CANARY_TASK_COUNT} unique task IDs (got ${canary.length}/${new Set(canary).size})`);
   }
   const unknownCanary = canary.filter((task) => !ranked.has(task));
   if (unknownCanary.length) throw new Error(`full.canary_tasks must be ranked tasks: ${unknownCanary.join(", ")}`);

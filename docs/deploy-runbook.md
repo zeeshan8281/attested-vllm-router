@@ -134,3 +134,35 @@ with `terraform output -raw <name>`:
   `migrate_security_group_id`, `deploy_role_arn`, `ecr_repository_url`,
   `db_endpoint`, `db_master_secret_arn` — scalar outputs.
 - `migrate_subnet_ids` — a list; format for the `subnets=[...]` field.
+
+## Ranked-protocol revision (changing the `full` task set)
+
+Spec: `docs/superpowers/specs/2026-07-21-minimal-ranked-protocol-design.md`.
+Never mutate the ranked variant in place — official full runs are REFUSED
+(`assertRunnable`) until step 4 completes.
+
+1. **Code change (PR):** update `competition.toml` (`[full].tasks`,
+   `[full].canary_tasks`, `[smoke].tasks`), the size constants
+   `RANKED_TASK_COUNT` / `CANARY_TASK_COUNT` in
+   `competition/scoring/config.mjs`, `competition/scoring/config.test.mjs`,
+   and `api/drizzle/seed.sql`. Reset `smoke.gate` and `full.eligibility_bar`
+   to `-1`. Deploy.
+2. **DB revision:** run against the deployed DB (idempotent; archives the old
+   variant as `full-rN`, keeping its submissions off the leaderboard but
+   queryable via `?variant=full-rN`):
+
+       DATABASE_URL=... bun run api/scripts/revise-ranked-variant.ts \
+         --benchmark terminal_bench --tasks <comma-separated [full].tasks>
+
+3. **Baseline run:** submit the calibration run (vanilla pi +
+   `[models].baseline_model`, worker `type: "baseline"` — exempt from the
+   sentinel guard). Note its median pass count and run id.
+4. **Freeze:** commit the observed `smoke.gate` / `full.eligibility_bar`
+   values into `competition.toml`, and freeze the DB baseline:
+
+       ARENA_API_BASE=... INTERNAL_API_SECRET=... \
+         node scripts/freeze-baseline.mjs --benchmark terminal_bench \
+         --variant full --pass <N> [--run-id <uuid>]
+
+5. Official full runs now pass `assertRunnable`; the leaderboard ranks only
+   submissions on the new `full` against the new baseline.

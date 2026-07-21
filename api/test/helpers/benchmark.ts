@@ -74,13 +74,13 @@ export async function postSubmission(
 export async function seedScoredSubmission(
   db: Db,
   seeded: Seeded,
-  opts: { key: string; score: string; costUsd: string; durationMs?: number },
+  opts: { key: string; score: string; costUsd: string; durationMs?: number; variantId?: string },
 ) {
   const hash = contentHash("i", {}, {});
   const [cfg] = await db.insert(s.harnessConfigs)
     .values({ versionedHarnessId: seeded.vhLatest.id, instruction: "i", skills: {}, agents: {}, contentHash: hash + opts.key }).returning();
   const [sub] = await db.insert(s.benchmarkSubmissions)
-    .values({ userId: seeded.userId, benchmarkId: seeded.benchmarkId, primaryProviderModelId: seeded.providerModelId, harnessConfigId: cfg.id, variantId: seeded.variantId })
+    .values({ userId: seeded.userId, benchmarkId: seeded.benchmarkId, primaryProviderModelId: seeded.providerModelId, harnessConfigId: cfg.id, variantId: opts.variantId ?? seeded.variantId })
     .returning();
   await db.insert(s.benchmarkSubmissionModels).values([
     { submissionId: sub.id, providerModelId: seeded.providerModelId, role: "primary" },

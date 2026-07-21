@@ -6,7 +6,7 @@ import { mkdtempSync, writeFileSync, mkdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { allTaskIds, harborArgs, selectTasks, planFor, keyName, nextAttempt, runRun, taskIdsFile, parseResultFor, hbArgs, hbDockerArgs, readHbResults, spawnWithTimeout, aggregateModelCosts, liveDeps } from "./runner.mjs";
-import { loadConfig } from "./scoring/config.mjs";
+import { loadConfig, RANKED_TASK_COUNT } from "./scoring/config.mjs";
 import { parseHbResult } from "./scoring/hb-results.mjs";
 
 // a frozen config so assertRunnable passes
@@ -72,7 +72,7 @@ test("complete audit pool remains the 84-task modality-neutral subset", () => {
 test("selectTasks / planFor / keyName", () => {
   const c = frozenConfig();
   const pool = allTaskIds();
-  assert.equal(selectTasks(c, "smoke", pool).length, 16);
+  assert.equal(selectTasks(c, "smoke", pool).length, RANKED_TASK_COUNT);
   assert.deepEqual(selectTasks(c, "full", pool), c.full.tasks);
   assert.deepEqual(c.full.tasks.filter((task) => !pool.includes(task)), []);
   assert.deepEqual(selectTasks(c, "baseline", pool, "fix-git"), ["fix-git"]);
@@ -89,7 +89,7 @@ test("backend seam: harness_bench active selects the HB task file, smoke set, pl
   // task-id file + full set (104 in-scope HB tasks)
   assert.equal(taskIdsFile(c), "competition/anti-abuse/hb-task-ids.txt");
   assert.equal(allTaskIds(c).length, 104);
-  // smoke set is the 11-task <30-min subset (D6), not TB's 16
+  // smoke set is the 11-task <30-min subset (D6), not TB's smoke set
   assert.equal(selectTasks(c, "smoke", allTaskIds(c)).length, 11);
   assert.deepEqual(selectTasks(c, "full", ["a", "b"]), ["a", "b"]);
   // plan reads the HB caps/trials, not the top-level TB tables
@@ -103,7 +103,7 @@ test("backend seam: terminal_bench (default) is unchanged — 84 tasks, harbor p
   const c = frozenConfig();
   assert.equal(taskIdsFile(c), "competition/anti-abuse/task-ids.txt");
   assert.equal(allTaskIds(c).length, 84);
-  assert.equal(selectTasks(c, "smoke", allTaskIds(c)).length, 16);
+  assert.equal(selectTasks(c, "smoke", allTaskIds(c)).length, RANKED_TASK_COUNT);
   assert.notEqual(parseResultFor(c), parseHbResult); // parseHarborResult
 });
 

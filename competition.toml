@@ -26,33 +26,22 @@ ban_free_variants = true
 baseline_model = "z-ai/glm-5.2"
 
 [smoke]
-tasks = ["fix-git", "git-leak-recovery", "pypi-server", "kv-store-grpc",
-  "write-compressor", "nginx-request-logging", "configure-git-webserver",
-  "modernize-scientific-stack", "sanitize-git-repo", "password-recovery",
-  "query-optimize", "custom-memory-heap-crash", "db-wal-recovery",
-  "model-extraction-relu-logits", "regex-log", "pytorch-model-cli"]
+tasks = ["fix-git", "query-optimize", "custom-memory-heap-crash",
+  "llm-inference-batching-scheduler"]
 trials = 3
 gate = -1                               # TBD(probe): frozen absolute pass count
 cap_usd = 1.50
 runs_per_pr_per_day = 2
 
 [full]
-# Fixed ranked subset: the 16 smoke tasks plus 16 stratified additions. The
-# complete modality-neutral 84-task pool remains in anti-abuse/task-ids.txt for
-# periodic audits; routine leaderboard runs use this bounded protocol.
-tasks = ["fix-git", "git-leak-recovery", "pypi-server", "kv-store-grpc",
-  "write-compressor", "nginx-request-logging", "configure-git-webserver",
-  "modernize-scientific-stack", "sanitize-git-repo", "password-recovery",
-  "query-optimize", "custom-memory-heap-crash", "db-wal-recovery",
-  "model-extraction-relu-logits", "regex-log", "pytorch-model-cli",
-  "cobol-modernization", "caffe-cifar-10", "constraints-scheduling",
-  "extract-elf", "headless-terminal", "largest-eigenval",
-  "multi-source-data-merger", "openssl-selfsigned-cert",
-  "pytorch-model-recovery", "qemu-startup", "cancel-async-tasks",
-  "fix-code-vulnerability", "llm-inference-batching-scheduler",
-  "make-mips-interpreter", "protein-assembly", "sparql-university"]
-# One-eighth-scale paid preflight: spans easy/medium/hard work and includes two
-# of the longest task classes without duplicating half of the ranked benchmark.
+# Minimal ranked set while iterating (spec: docs/superpowers/specs/
+# 2026-07-21-minimal-ranked-protocol-design.md). The DB ranked variant `full`
+# must carry the SAME set (scripts: api/scripts/revise-ranked-variant.ts) — the
+# worker executes this list; the DB snapshot only maps task names→IDs. The
+# 84-task audit pool remains in anti-abuse/task-ids.txt.
+tasks = ["fix-git", "query-optimize", "custom-memory-heap-crash",
+  "llm-inference-batching-scheduler"]
+# At this scale the paid preflight degenerates to the full set (accepted).
 canary_tasks = ["fix-git", "query-optimize", "custom-memory-heap-crash",
   "llm-inference-batching-scheduler"]
 trials = 1
@@ -60,18 +49,17 @@ eligibility_bar = -1                    # TBD(probe): frozen absolute pass count
 cap_usd = 10.00
 runs_per_pr_per_day = 1
 org_concurrency = 1
-# 16 = one Harbor slot per eval-host vCPU. Profiling the ranked baseline at 32
-# (baseline-probe run 29590253504) showed CPU saturated at ~2.2x core count from
-# concurrent container startup/install churn + a QEMU task VM, while RAM/disk
-# never bound; agents are API-latency-bound (~1.5% CPU each). Matching slots to
-# vCPUs removes the oversubscription. This is scored protocol: baseline and every
-# entrant run at the same value, so re-run baseline-probe to re-freeze after this.
+# 16 = one Harbor slot per eval-host vCPU. Profiling at concurrency 32 showed CPU
+# saturated at ~2.2x core count from concurrent container startup/install churn +
+# a QEMU task VM, while RAM/disk never bound; agents are API-latency-bound (~1.5%
+# CPU each). Matching slots to vCPUs removes the oversubscription. With the 4-task
+# ranked set this leaves generous headroom. This is frozen scored protocol:
+# baseline and every entrant run at the same value.
 concurrency = 16
 agent_timeout_multiplier = 0.6
-# Temporarily raised to 60 minutes (from 1620s/27min) so a full 32-task run can
-# complete end-to-end; at concurrency 32 the run was voiding on the wall before
-# any task finished. Revisit once concurrency is lowered / task images are
-# pre-baked. Workflow timeout-minutes (baseline-probe, full-run) bumped to match.
+# 60 minutes. Frozen scored protocol with generous headroom at 4 tasks: baseline
+# and every entrant run the same value. Re-freezing after protocol changes follows
+# docs/deploy-runbook.md ("Ranked-protocol revision" section).
 wall_timeout_seconds = 3600
 
 # Harness-Bench (Qihoo360 github.com/Qihoo360/harness-bench) — second benchmark, inactive
