@@ -20,8 +20,8 @@ describe("config", () => {
     expect(c.consentShare).toBe(true);
   });
 
-  it("prefers ARENA_API_KEY over stored token", () => {
-    expect(resolveToken({ apiBase: "x", token: "stored", consentShare: false }, { ARENA_API_KEY: "envkey" })).toBe("envkey");
+  it("prefers HA_API_KEY over stored token", () => {
+    expect(resolveToken({ apiBase: "x", token: "stored", consentShare: false }, { HA_API_KEY: "envkey" })).toBe("envkey");
     expect(resolveToken({ apiBase: "x", token: "stored", consentShare: false }, {})).toBe("stored");
   });
 });

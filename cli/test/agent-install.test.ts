@@ -6,8 +6,8 @@ import { installSkill } from "../src/agents/install";
 import type { AgentTarget } from "../src/agents/registry";
 
 const targets: AgentTarget[] = [
-  { id: "claude", detect: (h) => existsSync(join(h, ".claude")), skillDir: (h) => join(h, ".claude", "skills", "arena") },
-  { id: "opencode", detect: (h) => existsSync(join(h, ".config", "opencode")), skillDir: (h) => join(h, ".config", "opencode", "skills", "arena") },
+  { id: "claude", detect: (h) => existsSync(join(h, ".claude")), skillDir: (h) => join(h, ".claude", "skills", "ha") },
+  { id: "opencode", detect: (h) => existsSync(join(h, ".config", "opencode")), skillDir: (h) => join(h, ".config", "opencode", "skills", "ha") },
 ];
 
 describe("installSkill", () => {
@@ -17,7 +17,7 @@ describe("installSkill", () => {
     const res = installSkill({ home, skillBody: "SKILL BODY", targets });
     expect(res.installed).toContain("claude");
     expect(res.skipped).toContain("opencode");
-    expect(readFileSync(join(home, ".claude", "skills", "arena", "SKILL.md"), "utf8")).toBe("SKILL BODY");
+    expect(readFileSync(join(home, ".claude", "skills", "ha", "SKILL.md"), "utf8")).toBe("SKILL BODY");
   });
 
   it("is idempotent", () => {
@@ -26,6 +26,6 @@ describe("installSkill", () => {
     installSkill({ home, skillBody: "v1", targets });
     const res = installSkill({ home, skillBody: "v2", targets });
     expect(res.installed).toContain("claude");
-    expect(readFileSync(join(home, ".claude", "skills", "arena", "SKILL.md"), "utf8")).toBe("v2");
+    expect(readFileSync(join(home, ".claude", "skills", "ha", "SKILL.md"), "utf8")).toBe("v2");
   });
 });

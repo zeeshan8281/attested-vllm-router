@@ -10,8 +10,8 @@ describe("postInstall", () => {
     mkdirSync(join(home, ".claude"), { recursive: true });
     const out: string[] = [];
     postInstall({ home, io: { log: (s) => out.push(s), error: () => {} }, interactive: false });
-    expect(existsSync(join(home, ".claude", "skills", "arena", "SKILL.md"))).toBe(true);
-    const body = readFileSync(join(home, ".claude", "skills", "arena", "SKILL.md"), "utf8");
+    expect(existsSync(join(home, ".claude", "skills", "ha", "SKILL.md"))).toBe(true);
+    const body = readFileSync(join(home, ".claude", "skills", "ha", "SKILL.md"), "utf8");
     expect(body).toContain("Harness Arena");
     expect(out.join("\n")).toContain("claude");
   });
