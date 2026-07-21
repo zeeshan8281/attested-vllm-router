@@ -10,8 +10,11 @@ variable "benchmarks" {
 }
 
 variable "api_image" {
-  type    = string
-  default = "public.ecr.aws/nginx/nginx:latest" # placeholder until the api image pipeline exists
+  type = string
+  # Default to the last-known-good image so a bare `terraform apply` never reverts
+  # the service to a placeholder or an older tag. CI (deploy.yml) overrides this
+  # with the fresh commit-SHA tag via -var on every push to main.
+  default = "129166769348.dkr.ecr.us-east-1.amazonaws.com/harness-arena-dev-api:ab62efe1a7f04da4149516ab944dd47db30a80a0"
 }
 
 variable "worker_ami_ids" {
