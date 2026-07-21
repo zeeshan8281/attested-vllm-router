@@ -45,7 +45,7 @@ export async function run(deps: {
     deps.io.error("local run needs your provider key (set OPENROUTER_API_KEY)");
     return 2;
   }
-  const outDir = deps.outDir ?? join(deps.repoRoot, ".arena", "out", "latest");
+  const outDir = deps.outDir ?? join(deps.repoRoot, ".ha", "out", "latest");
   const { files } = await deps.spawn({
     repoRoot: deps.repoRoot,
     tasks: deps.tasks,
