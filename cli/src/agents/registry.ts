@@ -8,8 +8,8 @@ export interface AgentTarget {
 }
 
 export const AGENT_TARGETS: AgentTarget[] = [
-  { id: "claude", detect: (h) => existsSync(join(h, ".claude")), skillDir: (h) => join(h, ".claude", "skills", "arena") },
-  { id: "opencode", detect: (h) => existsSync(join(h, ".config", "opencode")), skillDir: (h) => join(h, ".config", "opencode", "skills", "arena") },
-  { id: "codex", detect: (h) => existsSync(join(h, ".codex")), skillDir: (h) => join(h, ".codex", "skills", "arena") },
-  { id: "pi", detect: (h) => existsSync(join(h, ".config", "pi")), skillDir: (h) => join(h, ".config", "pi", "skills", "arena") },
+  { id: "claude", detect: (h) => existsSync(join(h, ".claude")), skillDir: (h) => join(h, ".claude", "skills", "ha") },
+  { id: "opencode", detect: (h) => existsSync(join(h, ".config", "opencode")), skillDir: (h) => join(h, ".config", "opencode", "skills", "ha") },
+  { id: "codex", detect: (h) => existsSync(join(h, ".codex")), skillDir: (h) => join(h, ".codex", "skills", "ha") },
+  { id: "pi", detect: (h) => existsSync(join(h, ".config", "pi")), skillDir: (h) => join(h, ".config", "pi", "skills", "ha") },
 ];
