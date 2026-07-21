@@ -8,7 +8,7 @@ export function findRepoRoot(cwd: string): string {
   for (;;) {
     if (existsSync(join(dir, "arena.toml"))) return dir;
     const parent = dirname(dir);
-    if (parent === dir) throw new RepoContextError("run inside a cloned template repo, or `arena clone` first");
+    if (parent === dir) throw new RepoContextError("run inside a cloned template repo, or `ha clone` first");
     dir = parent;
   }
 }

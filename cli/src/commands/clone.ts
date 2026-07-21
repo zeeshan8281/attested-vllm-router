@@ -17,7 +17,7 @@ export function clone(deps: {
   if (deps.repoRevision && deps.catalogRevision && deps.repoRevision !== deps.catalogRevision) {
     deps.io.log(`warning: template revision ${deps.repoRevision} is stale vs current ${deps.catalogRevision}`);
   }
-  deps.io.log("cloned template — run `arena login`, then edit AGENTS.md / skills / agents");
+  deps.io.log("cloned template — run `ha login`, then edit AGENTS.md / skills / agents");
   return 0;
 }
 

@@ -10,7 +10,7 @@ export function postInstall(deps: { home: string; io: Io; interactive: boolean }
   if (installed.length) deps.io.log(`installed arena skill into: ${installed.join(", ")}`);
   if (skipped.length) deps.io.log(`skipped (not detected): ${skipped.join(", ")}`);
   if (!deps.interactive) {
-    deps.io.log("trace sharing defaults to off; enable later with `arena consent --share`");
+    deps.io.log("trace sharing defaults to off; enable later with `ha consent --share`");
   }
   return 0;
 }
