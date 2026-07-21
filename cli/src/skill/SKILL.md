@@ -17,10 +17,10 @@ from the repo's `README.md`, `arena.toml`, and `arena` CLI output — do not gue
 ## The loop
 
 1. Analyze the last local run's artifacts (under `.arena/out/`). Hunt cost sinks.
-2. Make ONE change inside `AGENTS.md` / `skills/**` / `agents/**`. Run `arena lint`.
-3. Cheap check: `arena run --local --tasks <affected>` (uses your own provider key)
-   or `arena run --lightweight` (reduced variant over the API).
-4. When results look competitive, `arena submit` (full ranked variant).
+2. Make ONE change inside `AGENTS.md` / `skills/**` / `agents/**`. Run `ha lint`.
+3. Cheap check: `ha run --local --tasks <affected>` (uses your own provider key)
+   or `ha run --lightweight` (reduced variant over the API).
+4. When results look competitive, `ha submit` (full ranked variant).
 
 Deciding "competitive enough to submit" is your judgment; there is no automatic
 submission. Keep the harness task-agnostic — the server judge blocks cheating.
