@@ -5,13 +5,13 @@
 #
 # Usage: sh cli/scripts/build-release.sh [OUTDIR]
 #   OUTDIR              output directory for binaries + checksums (default dist/release)
-#   ARENA_CLI_VERSION   version baked into the binary (default 0.0.0-dev)
+#   HA_CLI_VERSION   version baked into the binary (default 0.0.0-dev)
 #
 # Run from the repo root.
 set -eu
 
 OUTDIR="${1:-dist/release}"
-VERSION="${ARENA_CLI_VERSION:-0.0.0-dev}"
+VERSION="${HA_CLI_VERSION:-0.0.0-dev}"
 
 # Bun target -> published asset suffix. install.sh requests arena-<os>-<arch>.
 TARGETS="bun-darwin-arm64:darwin-arm64 bun-darwin-x64:darwin-x64 bun-linux-arm64:linux-arm64 bun-linux-x64:linux-x64"
@@ -32,7 +32,7 @@ for pair in $TARGETS; do
   asset="arena-${pair#*:}"
   echo "building ${asset} (${target}) version=${VERSION}"
   bun build --compile --target="$target" \
-    --define "process.env.ARENA_CLI_VERSION=\"${VERSION}\"" \
+    --define "process.env.HA_CLI_VERSION=\"${VERSION}\"" \
     cli/src/index.ts --outfile "${OUTDIR}/${asset}"
   sha_hex "${OUTDIR}/${asset}" > "${OUTDIR}/${asset}.sha256"
 done

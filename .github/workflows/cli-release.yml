@@ -21,7 +21,7 @@ jobs:
         run: |
           tag='${{ github.ref_name }}'
           version="${tag#cli-v}"
-          echo "ARENA_CLI_VERSION=${version}" >> "$GITHUB_ENV"
+          echo "HA_CLI_VERSION=${version}" >> "$GITHUB_ENV"
           # A pre-release tag carries a hyphen (e.g. 0.2.0-rc1); mark it so
           # `releases/latest/download` keeps serving the last stable release.
           case "$version" in

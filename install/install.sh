@@ -4,10 +4,10 @@ set -eu
 # Assets are published to GitHub Releases (see .github/workflows/cli-release.yml).
 # `releases/latest/download` resolves to the newest non-prerelease release.
 # releases.harness-arena.dev is the eventual canonical host: point it at the
-# release assets via redirect/CNAME later. Override anytime with ARENA_RELEASES.
-RELEASES="${ARENA_RELEASES:-https://github.com/mcclurejt/harness-arena/releases/latest/download}"
-OS="${ARENA_INSTALL_OS:-$(uname -s | tr '[:upper:]' '[:lower:]')}"
-ARCH="${ARENA_INSTALL_ARCH:-$(uname -m)}"
+# release assets via redirect/CNAME later. Override anytime with HA_RELEASES.
+RELEASES="${HA_RELEASES:-https://github.com/mcclurejt/harness-arena/releases/latest/download}"
+OS="${HA_INSTALL_OS:-$(uname -s | tr '[:upper:]' '[:lower:]')}"
+ARCH="${HA_INSTALL_ARCH:-$(uname -m)}"
 
 case "$ARCH" in
   arm64|aarch64) ARCH=arm64 ;;
@@ -22,7 +22,7 @@ esac
 ASSET="arena-${OS}-${ARCH}"
 DEST="${HOME}/.local/bin/arena"
 
-if [ "${ARENA_INSTALL_DRYRUN:-0}" = "1" ]; then
+if [ "${HA_INSTALL_DRYRUN:-0}" = "1" ]; then
   echo "asset: ${ASSET}"
   echo "install to: ${DEST}"
   echo "releases: ${RELEASES}"

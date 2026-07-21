@@ -26,5 +26,5 @@ export function saveConfig(home: string, c: ArenaConfig): void {
 }
 
 export function resolveToken(cfg: ArenaConfig, env: Record<string, string | undefined>): string | undefined {
-  return env.ARENA_API_KEY ?? cfg.token;
+  return env.HA_API_KEY ?? cfg.token;
 }
