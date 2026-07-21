@@ -52,6 +52,8 @@ export async function run(deps: {
     trials: deps.trials ?? 1,
     outDir,
     model: manifest.target.model,
+    benchmark: manifest.target.benchmark,
+    harness: manifest.target.harness,
     providerKey,
   });
   deps.io.log(`local run complete: ${outDir}`);
