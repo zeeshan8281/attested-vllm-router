@@ -1,5 +1,6 @@
-// Derive the leaderboard from run rows (spec §7.2). Mirrors the pipeline's
-// generateLeaderboard so the DB-backed board matches the committed leaderboard.json:
+// Derive the leaderboard from run rows (spec §7.2). Qualification/ranking mirror
+// competition/scoring/score.mjs's leaderboardEntry/rankLeaderboard semantics so the
+// DB-backed board (served via GET /benchmark) is consistent:
 // full non-void runs only, one row per author (cheapest qualifying, else highest pass),
 // ranked by billed dollars ascending; baseline pinned.
 import type { Leaderboard, LeaderRow } from "./arena";

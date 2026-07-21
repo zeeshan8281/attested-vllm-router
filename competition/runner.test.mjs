@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { mkdtempSync, writeFileSync, mkdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { allTaskIds, harborArgs, selectTasks, planFor, keyName, nextAttempt, runRun, taskIdsFile, parseResultFor, hbArgs, hbDockerArgs, readHbResults, spawnWithTimeout } from "./runner.mjs";
+import { allTaskIds, harborArgs, selectTasks, planFor, keyName, nextAttempt, runRun, taskIdsFile, parseResultFor, hbArgs, hbDockerArgs, readHbResults, spawnWithTimeout, aggregateModelCosts, liveDeps } from "./runner.mjs";
 import { loadConfig } from "./scoring/config.mjs";
 import { parseHbResult } from "./scoring/hb-results.mjs";
 
@@ -397,9 +397,17 @@ test("M2: nextAttempt increments past existing attempt files", () => {
 });
 
 test("M2: two attempts on one PR write two files, both counted by monthlySpend", async () => {
-  const { writeRun } = await import("./scoring/results.mjs");
+  const { hashRun } = await import("./scoring/results.mjs");
   const { readRuns, monthlySpend } = await import("./scoring/budget.mjs");
   const runsDir = mkdtempSync(join(tmpdir(), "runs-m2-"));
+  // The old CLI writeRun sink was retired (WS-H); the leaderboard is served from the DB.
+  // Stamp + persist inline here to keep exercising the two-attempts monthlySpend contract.
+  const writeRun = (dir, result) => {
+    const stamped = { ...result, content_sha256: hashRun(result) };
+    const p = join(dir, `${stamped.run_id}.json`);
+    writeFileSync(p, JSON.stringify(stamped, null, 2) + "\n");
+    return p;
+  };
   const c = frozenConfig();
   const mkDeps = () => ({
     allTasks: allTaskIds(), priorRuns: readRuns(runsDir), now: () => "2026-07-17T00:00:00Z", startedAt: "2026-07-17T00:00:00Z",
@@ -418,4 +426,43 @@ test("M2: two attempts on one PR write two files, both counted by monthlySpend",
   const runs = readRuns(runsDir);
   assert.equal(runs.filter((r) => r.pr === 11).length, 2); // both files present, not overwritten
   assert.equal(monthlySpend(runs, "alice", "2026-07"), 4.0); // 2.0 + 2.0, both attempts counted
+});
+
+// ---- WS-A 3b: aggregateModelCosts ----
+test("aggregateModelCosts sums per-model tokens and puts the full billed ledger on the primary model", () => {
+  const gens = [
+    { id: "g1", model: "z-ai/glm-5.2", tokens_prompt: 100, tokens_completion: 40, cache_read_tokens: 10 },
+    { id: "g2", model: "z-ai/glm-5.2", tokens_prompt: 50, tokens_completion: 20, cache_read_tokens: 5 },
+    { id: "g3", model: "anthropic/claude", tokens_prompt: 20, tokens_completion: 5, cache_read_tokens: 0 },
+  ];
+  const rows = aggregateModelCosts(gens, 1.25);
+  const byModel = Object.fromEntries(rows.map((r) => [r.provider_model_id, r]));
+  // tokens are truthfully summed per model
+  assert.deepEqual(byModel["z-ai/glm-5.2"], { provider_model_id: "z-ai/glm-5.2", input_tokens: 150, output_tokens: 60, cache_read_tokens: 15, cost_usd: 1.25 });
+  assert.deepEqual(byModel["anthropic/claude"], { provider_model_id: "anthropic/claude", input_tokens: 20, output_tokens: 5, cache_read_tokens: 0, cost_usd: 0 });
+  // full ledger on primary (most tokens), 0 elsewhere; sum == ledger
+  assert.equal(rows.reduce((s, r) => s + r.cost_usd, 0), 1.25);
+});
+
+test("aggregateModelCosts returns [] for empty/null gens", () => {
+  assert.deepEqual(aggregateModelCosts([], 1.0), []);
+  assert.deepEqual(aggregateModelCosts(null, 1.0), []);
+});
+
+test("aggregateModelCosts breaks a token tie by first-seen model", () => {
+  const gens = [
+    { id: "g1", model: "model-b", tokens_prompt: 10, tokens_completion: 0, cache_read_tokens: 0 },
+    { id: "g2", model: "model-a", tokens_prompt: 10, tokens_completion: 0, cache_read_tokens: 0 },
+  ];
+  const rows = aggregateModelCosts(gens, 0.9);
+  assert.equal(rows.find((r) => r.provider_model_id === "model-b").cost_usd, 0.9);
+  assert.equal(rows.find((r) => r.provider_model_id === "model-a").cost_usd, 0);
+});
+
+// ---- WS-A 6: liveDeps is exported so the worker reuses the CLI run path ----
+test("liveDeps exposes the injectable run seams", () => {
+  const d = liveDeps({ mgmt: "m", outRoot: "/tmp", concurrency: 16 });
+  for (const k of ["now", "mint", "del", "cost", "generations", "runTrial"]) {
+    assert.equal(typeof d[k], "function", `liveDeps.${k}`);
+  }
 });

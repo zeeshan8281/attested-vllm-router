@@ -17,6 +17,14 @@ resource "aws_launch_template" "this" {
     name = var.instance_profile_name
   }
   vpc_security_group_ids = [aws_security_group.worker.id]
+  user_data = base64encode(replace(replace(replace(replace(replace(replace(
+    file("${path.module}/../../../infra/worker/bootstrap.sh"),
+    "__REGION__", var.region),
+    "__API_BASE__", var.api_base),
+    "__QUEUE_URL__", var.queue_url),
+    "__OVERLAY_BUCKET__", var.overlay_bucket),
+    "__TRACES_RAW_BUCKET__", var.traces_raw_bucket),
+  "__SECRET_PREFIX__", var.secret_prefix))
 }
 
 resource "aws_autoscaling_group" "this" {

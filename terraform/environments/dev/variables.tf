@@ -16,6 +16,17 @@ variable "api_image" {
 
 variable "worker_ami_ids" {
   type        = map(string)
-  description = "benchmark name -> AMI id for that benchmark's worker pool"
+  description = "benchmark name -> AMI id for that benchmark's worker pool. Example: { terminal_bench = \"ami-0123\" }. Built in WS-A."
   default     = {}
+}
+
+variable "api_certificate_arn" {
+  type        = string
+  description = "ACM certificate ARN for the API ALB HTTPS listener; empty = HTTP only (dev)."
+  default     = ""
+}
+
+variable "github_repo" {
+  type    = string
+  default = "mcclurejt/harness-arena"
 }

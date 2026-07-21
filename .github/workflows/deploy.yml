@@ -1,0 +1,85 @@
+name: Deploy
+on:
+  pull_request:
+    paths: ['api/**', 'terraform/**', 'shared/**', '.github/workflows/deploy.yml']
+  push:
+    branches: ['main']
+    paths: ['api/**', 'terraform/**', 'shared/**']
+
+permissions:
+  id-token: write   # OIDC
+  contents: read
+
+concurrency:
+  group: deploy-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  plan:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: '1.14.9'
+      - name: terraform plan
+        run: |
+          terraform -chdir=terraform/environments/dev init \
+            -backend-config="bucket=${{ secrets.TF_BACKEND_BUCKET }}" \
+            -backend-config="key=${{ secrets.TF_BACKEND_KEY }}" \
+            -backend-config="region=${{ secrets.TF_BACKEND_REGION }}" \
+            -backend-config="dynamodb_table=${{ secrets.TF_BACKEND_DDB_TABLE }}"
+          terraform -chdir=terraform/environments/dev plan -input=false
+
+  deploy:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+      - uses: aws-actions/amazon-ecr-login@v2
+        id: ecr
+      - name: Build + push API image
+        run: |
+          IMAGE="${{ vars.ECR_REPOSITORY_URL }}:${GITHUB_SHA}"
+          docker build -f api/Dockerfile -t "$IMAGE" .
+          docker push "$IMAGE"
+          echo "IMAGE=$IMAGE" >> "$GITHUB_ENV"
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: '1.14.9'
+      - name: terraform apply (image tag)
+        run: |
+          terraform -chdir=terraform/environments/dev init \
+            -backend-config="bucket=${{ secrets.TF_BACKEND_BUCKET }}" \
+            -backend-config="key=${{ secrets.TF_BACKEND_KEY }}" \
+            -backend-config="region=${{ secrets.TF_BACKEND_REGION }}" \
+            -backend-config="dynamodb_table=${{ secrets.TF_BACKEND_DDB_TABLE }}"
+          terraform -chdir=terraform/environments/dev apply -input=false -auto-approve \
+            -var="api_image=${IMAGE}"
+      # The migration task definition (MIGRATE_TASK_DEF) reuses the API image with an
+      # overridden command; it is registered by Terraform or a bootstrap step. If a
+      # dedicated migrate task-def is not yet defined, MIGRATE_TASK_DEF can point at the
+      # API task-def and the command override below runs the one-shot migration.
+      - name: Run DB migration (one-shot ECS task)
+        run: |
+          aws ecs run-task \
+            --cluster "${{ vars.ECS_CLUSTER_ARN }}" \
+            --launch-type FARGATE \
+            --task-definition "${{ vars.MIGRATE_TASK_DEF }}" \
+            --network-configuration "awsvpcConfiguration={subnets=[${{ vars.MIGRATE_SUBNETS }}],securityGroups=[${{ vars.MIGRATE_SECURITY_GROUP }}],assignPublicIp=DISABLED}" \
+            --overrides '{"containerOverrides":[{"name":"api","command":["bash","scripts/migrate.sh"]}]}' \
+            --region "${{ vars.AWS_REGION }}"
+      - name: Force new ECS deployment
+        run: |
+          aws ecs update-service --cluster "${{ vars.ECS_CLUSTER_ARN }}" \
+            --service "${{ vars.ECS_SERVICE }}" --force-new-deployment \
+            --region "${{ vars.AWS_REGION }}"

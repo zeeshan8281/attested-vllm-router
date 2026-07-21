@@ -6,8 +6,6 @@ import HarnessFiles from "@/components/HarnessFiles";
 
 export const dynamic = "force-dynamic";
 
-const REPO = "https://github.com/mcclurejt/harness-arena";
-
 export default async function RunPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const run = await fetchRun(id);
@@ -66,14 +64,12 @@ function SubmissionDetail({ run, harness }: { run: RunResult; harness: import("@
 
       <h3 style={{ marginTop: 28 }}>The harness</h3>
       <p className="muted" style={{ marginBottom: 12 }}>
-        Everything this entry added on top of vanilla pi — public, so others can learn from it.{" "}
-        <a href={`${REPO}/tree/main/submissions/${run.author}`} target="_blank" rel="noreferrer noopener">on GitHub ↗</a>
+        Everything this entry added on top of vanilla pi — so others can learn from it.
       </p>
       {harness ? <HarnessFiles files={harness} /> : <p className="muted">Harness files load once the submission is on the repo.</p>}
 
       <p className="muted" style={{ marginTop: 28, fontSize: 13 }}>
-        Full pi transcripts (per task) land next — needs the runner to capture them.{" "}
-        <a href={`${REPO}/blob/main/results/runs/${run.run_id}.json`} target="_blank" rel="noreferrer noopener">Raw run JSON ↗</a>
+        Full pi transcripts (per task) land next — needs the runner to capture them.
       </p>
     </div>
   );

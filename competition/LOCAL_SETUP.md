@@ -1,7 +1,8 @@
 # Local harness setup (v2 unblock)
 
-Gets `harbor` + `pi` running locally so the runner (§6.1) and participant kit
-(§6.5) can be built against a real interface instead of docs. TerminalBench 2.1
+Gets `harbor` + `pi` running locally so the eval core (`competition/runner.mjs`,
+§6.1) can be exercised against a real interface instead of docs, and so
+participants can iterate locally with `arena run --local`. TerminalBench 2.1
 requires the current Harbor runtime.
 
 ## TL;DR of what unblocked it
@@ -38,6 +39,15 @@ python -c "from pi_terminal_bench import PiAgent; print(PiAgent.name())"  # -> p
 Requires Docker running (have 29.2.0).
 
 ## Run interface (Harbor 0.18.0)
+
+For day-to-day iteration, drive the eval through the CLI:
+
+```bash
+arena run --local        # runs the eval core against your local harbor + pi
+```
+
+The raw `harbor run` invocations below are for direct inspection/oracle checks; the
+CLI wraps the same interface.
 
 ```bash
 source ~/workspaces/pi-terminal-bench/.venv/bin/activate

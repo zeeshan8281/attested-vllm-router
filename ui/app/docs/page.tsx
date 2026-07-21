@@ -59,25 +59,25 @@ export default function DocsOverview() {
       <section>
         <h2>The loop</h2>
         <pre className="docs-diagram">{`
-   ┌─────────────┐   tune skills/     ┌──────────────┐   arena smoke    ┌─────────────┐
+   ┌─────────────┐   tune skills/     ┌──────────────┐  arena run --local ┌─────────────┐
    │  your       │   profiles/config  │  local       │   (16 tasks,     │  pass/cost  │
    │  harness    │ ─────────────────▶ │  iteration   │ ───your key────▶ │  in seconds │
    └─────────────┘                    └──────────────┘                  └──────┬──────┘
           ▲                                                                    │ good?
           │ refine                                                            ▼
-          │                          ┌──────────────┐   judge + gates   ┌─────────────┐
-          └───────────────────────── │  open a PR   │ ◀──────────────── │  submit     │
+          │                          ┌──────────────┐   judge + queue   ┌─────────────┐
+          └───────────────────────── │ arena submit │ ◀──────────────── │   submit    │
                                      └──────┬───────┘                   └─────────────┘
-                                            │ passes CI
+                                            │ accepted, EC2 worker runs it
                                             ▼
                                      ┌──────────────┐   billed $ from    ┌─────────────┐
                                      │  scored run  │ ──the ledger────▶  │ LEADERBOARD │
-                                     └──────────────┘                    └─────────────┘
+                                     └──────────────┘   (from the DB)    └─────────────┘
 `}</pre>
         <ol className="docs-steps">
-          <li><b>Iterate locally</b> against a small task subset with your own key — fast, cheap feedback. See <Link href="/docs/iterate">Iterating locally</Link>.</li>
-          <li><b>Open a PR</b> with your harness; automated checks and an LLM judge screen it. See <Link href="/docs/pipeline">Submission pipeline</Link>.</li>
-          <li><b>CI scores it</b> on org-funded infra with capped keys, and commits the billed cost to the leaderboard. See <Link href="/docs/scoring">Scoring</Link>.</li>
+          <li><b>Iterate locally</b> with <code>arena run --local</code> against a small task subset on your own key — fast, cheap feedback. See <Link href="/docs/iterate">Iterating locally</Link>.</li>
+          <li><b>Submit</b> with <code>arena submit</code>; the API runs a tripwire scan and an LLM judge, then queues it. See <Link href="/docs/pipeline">Submission pipeline</Link>.</li>
+          <li><b>An EC2 worker scores it</b> on org-funded infra with capped keys, and writes the billed cost to the database behind the leaderboard. See <Link href="/docs/scoring">Scoring</Link>.</li>
         </ol>
       </section>
 

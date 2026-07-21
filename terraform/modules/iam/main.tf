@@ -28,6 +28,20 @@ resource "aws_iam_role_policy_attachment" "api_execution" {
   policy_arn = "arn:aws:iam::aws:policy/service-role/AmazonECSTaskExecutionRolePolicy"
 }
 
+data "aws_iam_policy_document" "api_execution_secrets" {
+  statement {
+    actions   = ["secretsmanager:GetSecretValue"]
+    resources = var.secret_arns
+  }
+}
+
+resource "aws_iam_role_policy" "api_execution_secrets" {
+  count  = length(var.secret_arns) > 0 ? 1 : 0
+  name   = "${var.name_prefix}-api-exec-secrets"
+  role   = aws_iam_role.api_execution.id
+  policy = data.aws_iam_policy_document.api_execution_secrets.json
+}
+
 resource "aws_iam_role" "api_task" {
   name               = "${var.name_prefix}-api-task"
   assume_role_policy = data.aws_iam_policy_document.ecs_assume.json
@@ -63,6 +77,17 @@ data "aws_iam_policy_document" "worker" {
   statement {
     actions   = ["s3:PutObject"]
     resources = ["${var.traces_raw_bucket_arn}/*"]
+  }
+  statement {
+    actions   = ["s3:GetObject"]
+    resources = ["${var.overlay_bucket_arn}/*"]
+  }
+  dynamic "statement" {
+    for_each = length(var.secret_arns) > 0 ? [1] : []
+    content {
+      actions   = ["secretsmanager:GetSecretValue"]
+      resources = var.secret_arns
+    }
   }
 }
 

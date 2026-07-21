@@ -55,10 +55,44 @@ resource "aws_lb_target_group" "this" {
   }
 }
 
+locals {
+  https_enabled = var.certificate_arn != ""
+}
+
+# When HTTPS is enabled, :80 redirects to :443; otherwise :80 forwards directly.
 resource "aws_lb_listener" "http" {
   load_balancer_arn = aws_lb.this.arn
   port              = 80
   protocol          = "HTTP"
+
+  dynamic "default_action" {
+    for_each = local.https_enabled ? [1] : []
+    content {
+      type = "redirect"
+      redirect {
+        port        = "443"
+        protocol    = "HTTPS"
+        status_code = "HTTP_301"
+      }
+    }
+  }
+
+  dynamic "default_action" {
+    for_each = local.https_enabled ? [] : [1]
+    content {
+      type             = "forward"
+      target_group_arn = aws_lb_target_group.this.arn
+    }
+  }
+}
+
+resource "aws_lb_listener" "https" {
+  count             = local.https_enabled ? 1 : 0
+  load_balancer_arn = aws_lb.this.arn
+  port              = 443
+  protocol          = "HTTPS"
+  ssl_policy        = "ELBSecurityPolicy-TLS13-1-2-2021-06"
+  certificate_arn   = var.certificate_arn
   default_action {
     type             = "forward"
     target_group_arn = aws_lb_target_group.this.arn
@@ -80,6 +114,7 @@ resource "aws_ecs_task_definition" "this" {
       essential    = true
       portMappings = [{ containerPort = 8080 }]
       environment  = [for k, v in var.container_env : { name = k, value = v }]
+      secrets      = [for k, v in var.container_secrets : { name = k, valueFrom = v }]
     }
   ])
 }

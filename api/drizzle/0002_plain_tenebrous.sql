@@ -1,0 +1,1 @@
+ALTER TABLE "benchmark_submission" ADD COLUMN "screening" jsonb DEFAULT '{}'::jsonb NOT NULL;

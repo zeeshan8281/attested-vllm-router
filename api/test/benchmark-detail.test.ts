@@ -35,6 +35,20 @@ describe("GET /benchmark/:id", () => {
     expect(body.tasksTotal).toBe(2);
     expect(body.result).toBeNull();
     expect(body.models.map((m: { role: string }) => m.role)).toEqual(["primary"]);
+    expect(body.benchmark).toBe("terminal_bench");
+  });
+
+  it("exposes each model's name↔providerModelId mapping (worker slug→UUID prerequisite)", async () => {
+    const id = await createSubmission();
+    const [pm] = await t.deps.db.select().from(s.providerModels).where(eq(s.providerModels.name, "claude-sonnet"));
+    const res = await t.app.request(`/benchmark/${id}`);
+    const body = (await res.json()) as any;
+    const primary = body.models.find((m: { role: string }) => m.role === "primary");
+    expect(primary.name).toBe("claude-sonnet");
+    // The name is the OpenRouter slug the worker sees in cost aggregation; providerModelId
+    // is the UUID FK it must PATCH. Assert the mapping is the real seeded provider model id.
+    expect(primary.providerModelId).toBe(pm.id);
+    expect(primary.providerModelId).toMatch(/^[0-9a-f-]{36}$/);
   });
 
   it("reports completed with a result", async () => {
@@ -47,10 +61,26 @@ describe("GET /benchmark/:id", () => {
     expect(body.state).toBe("completed");
     expect(Number(body.result.score)).toBe(0.75);
     expect(body.result.durationMs).toBe(1200);
+    expect(body.benchmark).toBe("terminal_bench");
   });
 
   it("404 for unknown submission", async () => {
     const res = await t.app.request(`/benchmark/00000000-0000-0000-0000-000000000000`);
     expect(res.status).toBe(404);
+  });
+
+  it("returns primaryModelName, tasks[{id,name}], contentHash (worker prerequisite)", async () => {
+    const id = await createSubmission();
+    const res = await t.app.request(`/benchmark/${id}`);
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as any;
+    expect(body.primaryModelName).toBe("claude-sonnet");
+    expect(Array.isArray(body.tasks)).toBe(true);
+    expect(body.tasks.length).toBe(2);
+    expect(body.tasks[0]).toHaveProperty("id");
+    expect(body.tasks[0]).toHaveProperty("name");
+    expect(body.tasks.map((task: { name: string }) => task.name).sort()).toEqual(["task-1", "task-2"]);
+    expect(typeof body.contentHash).toBe("string");
+    expect(body.contentHash.length).toBeGreaterThan(0);
   });
 });

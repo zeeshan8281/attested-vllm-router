@@ -15,35 +15,43 @@ not part of the current competition or deployment path.
 
 ## Current state
 
-The harness-efficiency pipeline, participant kit, scoring logic, static web UI,
-GitHub Actions workflows, and eval-runner provisioning assets are in the
-repository. Unit tests and the UI build run locally without external keys.
+The API service, worker daemon, participant CLI, scoring/competition logic,
+Next.js UI, Terraform (`terraform/environments/dev`), and the deploy workflow
+(`.github/workflows/deploy.yml`) are in the repository. Unit tests run locally
+without external keys.
 
-The competition is not live until the following external setup is complete:
+The competition is not live until the AWS deploy is complete. Follow
+`docs/deploy-runbook.md` (authoritative); the ordered go-live steps are:
 
-1. Create the GitHub `eval-runner` environment and add the secrets documented
-   in `docs/SECRETS.md`.
-2. Scope `RESULTS_BOT_TOKEN` to `mcclurejt/harness-arena` with permission to
-   update `results/` on protected `main`.
-3. Create the judge labels and configure branch protection/rulesets.
-4. Run `scripts/verify-openrouter.mjs` with a funded management key.
-5. Run the baseline probe and replace both `-1` sentinels in
-   `competition.toml`.
-6. Register the eval runner to this repository, or explicitly use the
-   maintainer-approved hosted-runner interim mode.
-7. Connect the Vercel project to this repository's `main` branch with `ui` as
-   the root directory.
+1. Provision AWS via Terraform (`terraform/environments/dev`): VPC, S3 (overlay
+   + traces), SQS (one queue per benchmark), Aurora, ECR, Secrets Manager
+   containers, IAM/OIDC deploy role, ECS API service. Create the S3 state
+   bucket + DynamoDB lock table and set the `TF_BACKEND_*` GitHub secrets
+   first, then read outputs into the `deploy.yml` repo variables.
+2. Seed real values in Secrets Manager for the six secrets in `docs/SECRETS.md`
+   (`DATABASE_URL`, `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`,
+   `INTERNAL_API_SECRET`, `ANTHROPIC_API_KEY`, `OPENROUTER_MANAGEMENT_KEY`).
+   Assemble `DATABASE_URL` from the Aurora endpoint + auto-managed
+   master-password secret.
+3. Build + push the API image (deploy workflow) to ECR and bake the worker AMI
+   (WS-A); set `worker_ami_ids` in Terraform.
+4. Run migrations + seed against Aurora as a one-shot Fargate ECS task
+   (`bun run db:migrate` then `bun run db:seed`).
+5. Run the funded baseline probe and freeze the baseline via
+   `scripts/freeze-baseline.mjs` (WS-B).
+6. Set Vercel `NEXT_PUBLIC_ARENA_API_URL` + GitHub OAuth (`AUTH_*`).
 
-Do not dispatch a paid smoke, full, or baseline run before steps 1–5 are done.
+Do not dispatch a paid smoke, full, or baseline run before steps 1–4 are done.
 
 ## Local verification
 
 ```bash
-node --test competition/anti-abuse/*.test.mjs competition/scoring/*.test.mjs \
-  competition/runner.test.mjs kit/*.test.mjs web/*.test.mjs
-python3 -m pytest -q agent
-cd ui && npm ci && npm run typecheck && npm run build
+cd api && bun test          # Postgres via docker-compose.test.yml (port 5433)
+cd cli && bun test
+cd worker && npm test
+node --test competition/**/*.test.mjs
+cd ui && npm test
 ```
 
 See `docs/IMPLEMENTED.md` for implementation status, `docs/SECRETS.md` for
-repository configuration, and `infra/runner-setup.md` for eval-box operations.
+secret placement, and `docs/deploy-runbook.md` for the operator deploy steps.

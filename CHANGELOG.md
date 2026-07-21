@@ -4,7 +4,31 @@ Tracks implementation of the harness-efficiency competition against the work pac
 in [`docs/implementation-spec.md`](./docs/implementation-spec.md) §10. Legend:
 **✅ done** · **🟡 partial** · **⛔ blocked** (needs a key/infra) · **⬜ not started**.
 
-_Last updated: 2026-07-17._
+_Last updated: 2026-07-21._
+
+## 2026-07-21 — Architecture pivot: CLI + API + AWS replace the PR/eval-box flow
+
+The competition no longer runs off pull requests, a static-JSON leaderboard, and a
+self-hosted eval box. It now runs as a service:
+
+- **Submission path.** An `arena` CLI (`cli/`) submits to a Hono/Drizzle **API**
+  (`api/`); the API enqueues onto **SQS** and an **EC2 worker** (`worker/`) runs the
+  eval. `submissions/<login>/` PRs, the participant `kit/`, the Next.js `web/`, and
+  the on-disk `results/` tree are **removed** — the CLI + API + DB replace all four.
+- **Leaderboard is DB-driven.** Rankings are served from `GET /benchmark` (Aurora),
+  not a committed `results/leaderboard.json`. Per-run results live in the DB, not
+  `results/runs/*.json`.
+- **Anti-abuse moved server-side.** Static tripwire + LLM-judge gating now run in the
+  API (`api/src/antiabuse/*`), mirroring `competition/anti-abuse/{tripwire,judge}.mjs`
+  and its curated lists, instead of gating PRs in CI.
+- **`competition/` is now the reused eval core.** `runner.mjs runRun` + `scoring/*`
+  (ledger/integrity/score) are imported directly by `worker/`; `runner.mjs main()` is
+  a local dev tool that prints run-result JSON to stdout and never writes `results/`.
+- **Deploy via AWS.** Images publish to **ECR** through GitHub **OIDC**; infra is
+  managed with **terraform** (Aurora, SQS, worker, API) rather than the squid/eval-box
+  compose runbook.
+
+The pre-pivot PR/static-JSON build below is retained for history.
 
 ## Score: 12/12 work packages implemented as far as code allows; the former implementation is quarantined in `legacy/`. What remains is live validation and infrastructure setup. The local suite contains 101 Node tests and 7 Python adapter tests.
 

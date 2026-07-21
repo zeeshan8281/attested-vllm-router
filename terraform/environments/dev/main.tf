@@ -4,6 +4,14 @@ locals {
   name_prefix = "${local.project}-${local.env}"
 }
 
+data "aws_caller_identity" "current" {}
+
+module "oidc" {
+  source      = "../../modules/oidc"
+  name_prefix = local.name_prefix
+  github_repo = var.github_repo
+}
+
 module "network" {
   source = "../../modules/network"
   name   = local.name_prefix
@@ -11,6 +19,16 @@ module "network" {
 
 module "storage" {
   source      = "../../modules/storage"
+  name_prefix = local.name_prefix
+}
+
+module "secrets" {
+  source      = "../../modules/secrets"
+  name_prefix = local.name_prefix
+}
+
+module "ecr" {
+  source      = "../../modules/ecr"
   name_prefix = local.name_prefix
 }
 
@@ -26,6 +44,7 @@ module "iam" {
   overlay_bucket_arn    = "arn:aws:s3:::${module.storage.overlay_bucket}"
   traces_raw_bucket_arn = "arn:aws:s3:::${module.storage.traces_raw_bucket}"
   queue_arns            = values(module.queue.queue_arns)
+  secret_arns           = values(module.secrets.secret_arns)
 }
 
 module "api" {
@@ -37,11 +56,19 @@ module "api" {
   image              = var.api_image
   task_role_arn      = module.iam.api_task_role_arn
   execution_role_arn = module.iam.api_execution_role_arn
+  certificate_arn    = var.api_certificate_arn
   container_env = {
     AWS_REGION        = var.region
     OVERLAY_BUCKET    = module.storage.overlay_bucket
     TRACES_RAW_BUCKET = module.storage.traces_raw_bucket
-    QUEUE_URL_PREFIX  = "https://sqs.${var.region}.amazonaws.com/PLACEHOLDER/${local.name_prefix}-"
+    QUEUE_URL_PREFIX  = "https://sqs.${var.region}.amazonaws.com/${data.aws_caller_identity.current.account_id}/${local.name_prefix}-"
+  }
+  container_secrets = {
+    DATABASE_URL         = module.secrets.secret_arns["DATABASE_URL"]
+    GITHUB_CLIENT_ID     = module.secrets.secret_arns["GITHUB_CLIENT_ID"]
+    GITHUB_CLIENT_SECRET = module.secrets.secret_arns["GITHUB_CLIENT_SECRET"]
+    INTERNAL_API_SECRET  = module.secrets.secret_arns["INTERNAL_API_SECRET"]
+    ANTHROPIC_API_KEY    = module.secrets.secret_arns["ANTHROPIC_API_KEY"]
   }
 }
 
@@ -63,4 +90,10 @@ module "worker_pool" {
   ami_id                = lookup(var.worker_ami_ids, each.value, "ami-00000000000000000")
   instance_profile_name = module.iam.worker_instance_profile_name
   queue_name            = "${local.name_prefix}-${each.value}"
+  region                = var.region
+  api_base              = "http://${module.api.alb_dns_name}"
+  queue_url             = "https://sqs.${var.region}.amazonaws.com/${data.aws_caller_identity.current.account_id}/${local.name_prefix}-${each.value}"
+  overlay_bucket        = module.storage.overlay_bucket
+  traces_raw_bucket     = module.storage.traces_raw_bucket
+  secret_prefix         = local.name_prefix
 }

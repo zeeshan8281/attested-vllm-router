@@ -196,6 +196,7 @@ export const benchmarkSubmissions = pgTable(
     harnessConfigId: uuid("harness_config_id").notNull().references(() => harnessConfigs.id, { onDelete: "restrict" }),
     variantId: uuid("variant_id").notNull().references(() => benchmarkVariants.id, { onDelete: "restrict" }),
     createdAt: ts("created_at").notNull().defaultNow(),
+    screening: jsonb("screening").notNull().default(sql`'{}'::jsonb`),
   },
   (t) => [
     index("benchmark_submission_user_id_idx").on(t.userId),
@@ -243,6 +244,22 @@ export const benchmarkRuns = pgTable(
     completedAt: ts("completed_at"),
   },
   (t) => [index("benchmark_run_submission_id_idx").on(t.submissionId, t.completedAt)],
+);
+
+export const benchmarkBaselines = pgTable(
+  "benchmark_baseline",
+  {
+    id: pk(),
+    benchmarkId: uuid("benchmark_id").notNull().references(() => benchmarks.id, { onDelete: "cascade" }),
+    variantId: uuid("variant_id").notNull().references(() => benchmarkVariants.id, { onDelete: "cascade" }),
+    baselinePass: numeric("baseline_pass").notNull(),
+    baselineRunId: uuid("baseline_run_id").references(() => benchmarkRuns.id, { onDelete: "set null" }),
+    frozenAt: ts("frozen_at").notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("benchmark_baseline_benchmark_variant_uq").on(t.benchmarkId, t.variantId),
+    index("benchmark_baseline_variant_id_idx").on(t.variantId),
+  ],
 );
 
 export const benchmarkTaskRuns = pgTable(

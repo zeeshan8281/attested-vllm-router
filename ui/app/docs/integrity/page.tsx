@@ -23,7 +23,7 @@ export default function IntegrityPage() {
             <tr><td>Runaway or padded spend</td><td>Per-run capped keys — $1.50 smoke, $10 full</td></tr>
             <tr><td>Baked-in task answers</td><td>Tripwire scan + <code>claude-sonnet-4-6</code> judge</td></tr>
             <tr><td>Overfitting the fixed 32</td><td>84-task audit pool held in reserve for periodic re-scoring</td></tr>
-            <tr><td>Spam / brute forcing configs</td><td>2 smoke runs / PR / day; 1 MB &amp; 200-file submission caps</td></tr>
+            <tr><td>Spam / brute forcing configs</td><td>Per-account submission limits; 1 MB &amp; 200-file submission caps</td></tr>
             <tr><td>Impersonation / multi-entry</td><td>Identity = verified GitHub login, one entry per person</td></tr>
             <tr><td>Free-variant cost dodging</td><td>Free model variants banned outright</td></tr>
           </tbody>

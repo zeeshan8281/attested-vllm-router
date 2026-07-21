@@ -85,4 +85,36 @@ export function mountInternalRoutes(app: OpenAPIHono, secret: string) {
 
     return c.json({ ok: true });
   });
+
+  const BaselineBody = z.object({
+    baselinePass: z.number(),
+    baselineRunId: z.string().uuid().optional(),
+  });
+
+  app.patch("/internal/baselines/:benchmark/:variant", requireWorker(secret), async (c) => {
+    const { db } = c.get("deps");
+    const parsed = BaselineBody.safeParse(await c.req.json().catch(() => null));
+    if (!parsed.success) return c.json({ error: "invalid body", issues: parsed.error.issues }, 400);
+
+    const [benchmark] = await db.select().from(schema.benchmarks)
+      .where(eq(schema.benchmarks.name, c.req.param("benchmark"))).limit(1);
+    if (!benchmark) return c.json({ error: "unknown benchmark" }, 404);
+    const [variant] = await db.select().from(schema.benchmarkVariants)
+      .where(and(eq(schema.benchmarkVariants.benchmarkId, benchmark.id), eq(schema.benchmarkVariants.name, c.req.param("variant")))).limit(1);
+    if (!variant) return c.json({ error: "unknown variant" }, 404);
+
+    const values = {
+      benchmarkId: benchmark.id,
+      variantId: variant.id,
+      baselinePass: String(parsed.data.baselinePass),
+      baselineRunId: parsed.data.baselineRunId,
+      frozenAt: new Date(),
+    };
+    const [existing] = await db.select({ id: schema.benchmarkBaselines.id }).from(schema.benchmarkBaselines)
+      .where(and(eq(schema.benchmarkBaselines.benchmarkId, benchmark.id), eq(schema.benchmarkBaselines.variantId, variant.id))).limit(1);
+    if (existing) await db.update(schema.benchmarkBaselines).set(values).where(eq(schema.benchmarkBaselines.id, existing.id));
+    else await db.insert(schema.benchmarkBaselines).values(values);
+
+    return c.json({ ok: true, baselinePass: parsed.data.baselinePass });
+  });
 }

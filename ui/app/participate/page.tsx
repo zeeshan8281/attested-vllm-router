@@ -5,10 +5,11 @@ export default function ParticipatePage() {
     <div className="wrap page-narrow doc">
       <section>
         <div className="eyebrow">Participate</div>
-        <h1>Iterate locally, then open a PR for the scored run.</h1>
+        <h1>Iterate locally with the arena CLI, then submit for the scored run.</h1>
         <p className="lede">
-          Tune your harness against the smoke set with your own key — instant feedback, no waiting.
-          When it&apos;s ready, open a PR and CI runs the official, org-funded eval.
+          Install the <code>arena</code> CLI, clone the template repo, and tune your harness against
+          your own key — instant feedback, no waiting. When it&apos;s ready, <code>arena submit</code>{" "}
+          hands it to the server, which judges it and queues the official, org-funded eval.
         </p>
 
         <div className="terminal">
@@ -19,32 +20,36 @@ export default function ParticipatePage() {
             <span className="terminal__file">arena</span>
           </div>
           <pre>
-            <span className="comment"># clone + install the kit</span>
-            {"\n"}$ git clone https://github.com/mcclurejt/harness-arena && cd harness-arena
-            {"\n"}$ cd kit && npm install
+            <span className="comment"># 1. install the arena CLI</span>
+            {"\n"}$ curl -fsSL https://raw.githubusercontent.com/mcclurejt/harness-arena/main/install/install.sh | sh
             {"\n"}
             {"\n"}
-            <span className="comment"># scaffold, iterate, submit</span>
-            {"\n"}$ arena init{"                          "}
-            <span className="comment"># scaffold submissions/&lt;your-login&gt;/</span>
-            {"\n"}$ arena smoke --trials 1{"              "}
-            <span className="comment"># run the 16-task smoke set on your key</span>
-            {"\n"}$ arena report{"                        "}
-            <span className="comment"># cost/pass table vs your last run</span>
+            <span className="comment"># 2. authenticate (device-code GitHub login)</span>
+            {"\n"}$ arena login
             {"\n"}
-            <span className="comment">
-              # then open a PR into submissions/&lt;your-login&gt;/ — CI runs the official scored eval
-            </span>
+            {"\n"}
+            <span className="comment"># 3. clone the template repo</span>
+            {"\n"}$ arena clone{"                      "}
+            <span className="comment"># AGENTS.md / skills/ / agents/</span>
+            {"\n"}
+            {"\n"}
+            <span className="comment"># 4. iterate locally on your own key + harbor</span>
+            {"\n"}$ arena run --local --tasks fix-git{"  "}
+            <span className="comment"># needs OPENROUTER_API_KEY</span>
+            {"\n"}
+            {"\n"}
+            <span className="comment"># 5. submit — the server judges + queues the scored run</span>
+            {"\n"}$ arena submit
+            {"\n"}
+            {"\n"}
+            <span className="comment"># 6. watch the leaderboard</span>
           </pre>
         </div>
 
         <div style={{ marginTop: 24, display: "flex", gap: 12 }}>
-          <a
-            className="btn btn--indigo"
-            href="https://github.com/mcclurejt/harness-arena"
-          >
-            Submit via GitHub →
-          </a>
+          <Link className="btn btn--indigo" href="/docs/iterate">
+            CLI iteration guide →
+          </Link>
           <Link className="btn btn--outline" href="/how-it-works">
             How it works
           </Link>
@@ -62,8 +67,8 @@ export default function ParticipatePage() {
         <p className="muted">
           No task-specific content is allowed: the LLM judge and the tripwire scan enforce
           harness-only engineering. See the{" "}
-          <Link href="/how-it-works">full pipeline</Link> for how smoke and full runs are minted,
-          capped, and scored.
+          <Link href="/how-it-works">full pipeline</Link> for how <code>arena submit</code> is
+          screened, queued, and scored on org-funded infra.
         </p>
       </section>
     </div>

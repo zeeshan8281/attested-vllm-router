@@ -1,0 +1,13 @@
+node_modules
+**/node_modules
+.worktrees
+.git
+ui
+web
+kit
+legacy
+results
+terraform
+**/.env
+**/.env.local
+**/.env.*.local

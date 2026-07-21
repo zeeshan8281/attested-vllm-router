@@ -9,7 +9,15 @@ variable "container_env" {
   type    = map(string)
   default = {}
 }
+variable "container_secrets" {
+  type    = map(string) # env var name -> Secrets Manager secret ARN
+  default = {}
+}
 variable "desired_count" {
   type    = number
   default = 2
+}
+variable "certificate_arn" {
+  type    = string
+  default = ""
 }

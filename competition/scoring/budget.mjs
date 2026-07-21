@@ -1,7 +1,8 @@
-// Per-author monthly budget (spec §6.1.2, D5). Sums billed dollars from committed
-// results/runs/*.json for an author in a calendar month; over the cap blocks further
+// Per-author monthly budget (spec §6.1.2, D5). Sums billed dollars from an author's
+// prior runs in a calendar month; over the cap blocks further
 // full runs (smoke still allowed until it too would exceed the remainder). Pure over
-// an array of run objects so it's trivially testable; readRuns() is the IO wrapper.
+// an array of run objects so it's trivially testable; readRuns() is a legacy IO wrapper
+// (the worker now passes priorRuns directly rather than reading a results/ tree).
 //
 // H3: VOIDED runs still count toward the cap — a voided run's inference was billed to
 // the org's real money, so a griefer can't dodge their $30/mo cap by deliberately

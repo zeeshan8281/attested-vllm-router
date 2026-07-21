@@ -5,6 +5,8 @@ import * as schema from "../db/schema";
 import { requireAuth } from "../auth/middleware";
 import { contentHash } from "@harness-arena/shared";
 import { getAgentModelParser } from "../harness/agentModels";
+import { rankRows } from "../lib/leaderboard";
+import { screenSubmission } from "../antiabuse/gate";
 
 const CreateBody = z.object({
   benchmark: z.string(),
@@ -54,6 +56,16 @@ export function mountBenchmarkRoutes(app: OpenAPIHono) {
     if (!parsed.success) return c.json({ error: "invalid body", issues: parsed.error.issues }, 400);
     const body = parsed.data;
 
+    // Anti-abuse gate: screen synchronously before any persist/enqueue. A block
+    // returns 422 with the reason and stores nothing.
+    const screening = await screenSubmission(
+      { instruction: body.instruction, skills: body.skills, agents: body.agents },
+      { apiKey: c.get("deps").env.ANTHROPIC_API_KEY, judge: c.get("deps").judge },
+    );
+    if (!screening.allowed) {
+      return c.json({ error: "submission blocked", reason: screening.reason }, 422);
+    }
+
     const [benchmark] = await db.select().from(schema.benchmarks).where(eq(schema.benchmarks.name, body.benchmark)).limit(1);
     if (!benchmark) return c.json({ error: "unknown benchmark" }, 400);
     const [primaryModel] = await db.select().from(schema.providerModels).where(eq(schema.providerModels.name, body.model)).limit(1);
@@ -99,7 +111,7 @@ export function mountBenchmarkRoutes(app: OpenAPIHono) {
       .from(schema.benchmarkVariantTasks).where(eq(schema.benchmarkVariantTasks.variantId, variant.id));
 
     const [submission] = await db.insert(schema.benchmarkSubmissions)
-      .values({ userId: c.get("userId"), benchmarkId: benchmark.id, primaryProviderModelId: primaryModel.id, harnessConfigId: config.id, variantId: variant.id })
+      .values({ userId: c.get("userId"), benchmarkId: benchmark.id, primaryProviderModelId: primaryModel.id, harnessConfigId: config.id, variantId: variant.id, screening })
       .returning();
 
     await db.insert(schema.benchmarkSubmissionModels)
@@ -123,16 +135,48 @@ export function mountBenchmarkRoutes(app: OpenAPIHono) {
     const [submission] = await db.select().from(schema.benchmarkSubmissions).where(eq(schema.benchmarkSubmissions.id, id)).limit(1);
     if (!submission) return c.json({ error: "not found" }, 404);
 
+    // Include the provider model NAME (the OpenRouter slug) alongside role + the UUID id.
+    // The worker's cost aggregation keys per-model costs by slug (providerModels.name) but
+    // the API's benchmark_result_model_cost.provider_model_id is a UUID FK — the worker uses
+    // this name→providerModelId mapping to translate slugs to real UUIDs before PATCHing.
     const models = await db
-      .select({ role: schema.benchmarkSubmissionModels.role, providerModelId: schema.benchmarkSubmissionModels.providerModelId })
+      .select({
+        role: schema.benchmarkSubmissionModels.role,
+        providerModelId: schema.benchmarkSubmissionModels.providerModelId,
+        name: schema.providerModels.name,
+      })
       .from(schema.benchmarkSubmissionModels)
+      .innerJoin(schema.providerModels, eq(schema.providerModels.id, schema.benchmarkSubmissionModels.providerModelId))
       .where(eq(schema.benchmarkSubmissionModels.submissionId, id));
 
-    const submissionTasks = await db
-      .select({ id: schema.benchmarkSubmissionTasks.id })
+    const [primaryModel] = await db
+      .select({ name: schema.providerModels.name })
+      .from(schema.providerModels)
+      .where(eq(schema.providerModels.id, submission.primaryProviderModelId))
+      .limit(1);
+
+    const tasks = await db
+      .select({ id: schema.benchmarkTasks.id, name: schema.benchmarkTasks.name })
       .from(schema.benchmarkSubmissionTasks)
+      .innerJoin(schema.benchmarkTasks, eq(schema.benchmarkTasks.id, schema.benchmarkSubmissionTasks.taskId))
       .where(eq(schema.benchmarkSubmissionTasks.submissionId, id));
-    const tasksTotal = submissionTasks.length;
+    const tasksTotal = tasks.length;
+
+    const [cfg] = await db
+      .select({ contentHash: schema.harnessConfigs.contentHash })
+      .from(schema.harnessConfigs)
+      .where(eq(schema.harnessConfigs.id, submission.harnessConfigId))
+      .limit(1);
+
+    const [benchmarkRow] = await db
+      .select({ name: schema.benchmarks.name })
+      .from(schema.benchmarks)
+      .where(eq(schema.benchmarks.id, submission.benchmarkId))
+      .limit(1);
+
+    const primaryModelName = primaryModel?.name ?? null;
+    const configContentHash = cfg?.contentHash ?? null;
+    const benchmarkName = benchmarkRow?.name ?? null;
 
     const runs = await db.select().from(schema.benchmarkRuns)
       .where(eq(schema.benchmarkRuns.submissionId, id))
@@ -140,7 +184,7 @@ export function mountBenchmarkRoutes(app: OpenAPIHono) {
     const latest = runs.at(-1);
 
     if (!latest) {
-      return c.json({ id, state: "queued", tasksDone: 0, tasksTotal, models, result: null, modelCosts: [], taskResults: [], artifacts: {} });
+      return c.json({ id, state: "queued", tasksDone: 0, tasksTotal, models, primaryModelName, tasks, contentHash: configContentHash, benchmark: benchmarkName, result: null, modelCosts: [], taskResults: [], artifacts: {} });
     }
 
     const [result] = await db.select().from(schema.benchmarkResults).where(eq(schema.benchmarkResults.runId, latest.id)).limit(1);
@@ -165,6 +209,10 @@ export function mountBenchmarkRoutes(app: OpenAPIHono) {
       tasksDone,
       tasksTotal,
       models,
+      primaryModelName,
+      tasks,
+      contentHash: configContentHash,
+      benchmark: benchmarkName,
       result: result
         ? { score: result.score, durationMs: result.durationMs, costUsd: result.costUsd, error: result.error }
         : null,
@@ -264,6 +312,19 @@ export function mountBenchmarkRoutes(app: OpenAPIHono) {
       .limit(limit)
       .offset(offset);
 
-    return c.json({ rows, limit, offset });
+    // Frozen baseline for the ranked variant in scope. If multiple ranked variants match
+    // (no explicit ?variant), use the one referenced by the returned rows' variant; for the
+    // launch target there is a single ranked terminal_bench variant.
+    const [baselineRow] = await db
+      .select({ baselinePass: schema.benchmarkBaselines.baselinePass })
+      .from(schema.benchmarkBaselines)
+      .innerJoin(schema.benchmarkVariants, eq(schema.benchmarkVariants.id, schema.benchmarkBaselines.variantId))
+      .where(eq(schema.benchmarkVariants.isRanked, true))
+      .limit(1);
+    const baselinePass = baselineRow ? Number(baselineRow.baselinePass) : -1;
+
+    const scored = rows.map((r) => ({ ...r, score: Number(r.score) }));
+    const { ranked, belowBar } = rankRows(scored, baselinePass);
+    return c.json({ rows: ranked, ranked, belowBar, baselinePass, limit, offset });
   });
 }

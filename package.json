@@ -1,7 +1,7 @@
 {
   "name": "harness-arena",
   "private": true,
-  "workspaces": ["api", "shared", "cli"],
+  "workspaces": ["api", "shared", "cli", "worker"],
   "devDependencies": {
     "bun-types": "1.3.14"
   }

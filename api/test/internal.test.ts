@@ -76,4 +76,27 @@ describe("PATCH /internal/runs/:id", () => {
     const res = await t.app.request(`/internal/runs/00000000-0000-0000-0000-000000000000`, { method: "PATCH", headers: hdr, body: JSON.stringify({ started: true }) });
     expect(res.status).toBe(404);
   });
+
+  // REGRESSION (CRITICAL-1): a worker toRunPatch-style body whose modelCosts[].providerModelId
+  // is a REAL provider_model.id UUID PATCHes through cleanly (200) and writes the cost row.
+  // Before the fix, the worker sent an OpenRouter slug here → FK violation → 500 → SQS DLQ →
+  // paid runs never recorded. This proves the worker↔API contract the unit tests can't.
+  it("accepts a worker toRunPatch body with a real provider_model UUID and writes the cost row", async () => {
+    const workerBody = {
+      completed: true,
+      result: { score: 2, costUsd: "1.2345", error: undefined },
+      taskResults: [{ taskId, score: "1" }],
+      modelCosts: [
+        { providerModelId: primaryModelId, costUsd: "1.2345", inputTokens: 150, outputTokens: 60, cacheReadTokens: 15 },
+      ],
+    };
+    const res = await t.app.request(`/internal/runs/${runId}`, { method: "PATCH", headers: hdr, body: JSON.stringify(workerBody) });
+    expect(res.status).toBe(200);
+    const results = await t.deps.db.select().from(s.benchmarkResults).where(eq(s.benchmarkResults.runId, runId));
+    expect(results.length).toBe(1);
+    const mc = await t.deps.db.select().from(s.benchmarkResultModelCosts).where(eq(s.benchmarkResultModelCosts.resultId, results[0].id));
+    expect(mc.length).toBe(1);
+    expect(mc[0].providerModelId).toBe(primaryModelId);
+    expect(mc[0].inputTokens).toBe(150);
+  });
 });

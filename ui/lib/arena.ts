@@ -1,14 +1,9 @@
-// UI data layer. Reads from the DB (Drizzle + Neon) when DATABASE_URL is set, else falls
-// back to the committed results/ JSON (spec §7.3) so the app works pre-DB. The committed
-// JSON stays source-of-truth; the DB is a queryable mirror (scripts/sync-runs.ts).
-import { eq } from "drizzle-orm";
-import { db, hasDb } from "./db/client";
-import { runs as runsTable, type RunRow } from "./db/schema";
-import { computeLeaderboard } from "./leaderboard";
+// UI data layer. Reads via the arena API (WS-E) when NEXT_PUBLIC_ARENA_API_URL is set,
+// else falls back to the bundled demo data so the app renders offline. The UI holds NO
+// database driver — Aurora is reached only through the API (spec WS-D / api-infra-design §562).
+import { apiConfigured, getLeaderboard, getSubmission } from "./api";
+import { mapLeaderboard, mapRun } from "./map";
 import { demoLeaderboard, demoRun, demoHarness } from "./demo";
-
-// Frozen after the baseline probe (competition.toml full.eligibility_bar); -1 = unfrozen.
-const eligibilityBar = () => Number(process.env.ELIGIBILITY_BAR ?? -1);
 
 export interface LeaderRow {
   rank: number | null;
@@ -81,42 +76,20 @@ export interface RunResult {
 
 export const usd = (n: number) => `$${Number(n).toFixed(4)}`;
 
-function rowToRun(r: RunRow): RunResult {
-  return {
-    run_id: r.run_id,
-    run_type: r.run_type as RunResult["run_type"],
-    benchmark: (r as { benchmark?: string }).benchmark ?? "terminal_bench",
-    author: r.author,
-    entry_name: r.entry_name,
-    pi_version: r.pi_version,
-    median_pass_count: r.median_pass_count,
-    median_billed_usd: r.median_billed_usd,
-    trials: r.trials as Trial[],
-    validity: r.validity ?? undefined,
-    anomaly_flags: r.anomaly_flags ?? [],
-  };
-}
-
 export async function fetchLeaderboard(): Promise<Leaderboard | null> {
-  if (hasDb()) {
-    try {
-      const rows = await db().select().from(runsTable);
-      return computeLeaderboard(rows, eligibilityBar());
-    } catch {
-      return null;
-    }
+  if (!apiConfigured()) return demoLeaderboard();
+  try {
+    return mapLeaderboard(await getLeaderboard());
+  } catch {
+    return null;
   }
-  return demoLeaderboard();
 }
 
 export async function fetchRun(id: string): Promise<RunResult | null> {
-  if (hasDb()) {
-    try {
-      const [row] = await db().select().from(runsTable).where(eq(runsTable.run_id, id));
-      return row ? rowToRun(row) : null;
-    } catch {
-      return null;
-    }
+  if (!apiConfigured()) return demoRun(id);
+  try {
+    return mapRun(await getSubmission(id));
+  } catch {
+    return null;
   }
-  return demoRun(id);
 }

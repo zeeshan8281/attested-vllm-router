@@ -1,71 +1,75 @@
-# Secrets — what to add and where
+# Secrets — what lives where
 
-Two homes: the **GitHub `eval-runner` environment** (for CI, spec §3) and a local
-**`.env`** (for running the baseline probe / `arena smoke` locally). Real values never
-go in the repo — `.env` is gitignored; `.env.example` is the template.
+Secrets have three homes: **AWS Secrets Manager** (injected into the ECS API task
+and read by the EC2 worker daemon), **GitHub Actions** (deploy CI), and **Vercel**
+(the UI). No static AWS keys exist anywhere — CI authenticates to AWS via an OIDC
+role. This doc lists secret **names and placement only**; real values never go in
+the repo. For seeding/injection steps see `docs/deploy-runbook.md` (the
+authoritative source; this doc mirrors its "Secret placement summary").
 
-## GitHub `eval-runner` environment (CI)
-Create the environment and add its secrets at: **repo → Settings → Environments → `eval-runner`**.
+## AWS Secrets Manager
 
-| Secret | Purpose | Who needs it |
-|--------|---------|--------------|
-| `OPENROUTER_MANAGEMENT_KEY` | mint capped per-run keys + pull the ledger (§6.1) | smoke.yml, full-run.yml |
-| `MOONSHOT_API_KEY` | reserved for maintainer diagnostics and future Kimi reintegration; not injected into scored runs while Kimi is deferred | none currently |
-| `ANTHROPIC_API_KEY` | the judge, Claude Sonnet 4.6 (§5.2, D13) | checks.yml |
-| `RESULTS_BOT_TOKEN` | fine-grained PAT, contents:write, to commit `results/` (§3) | full-run.yml, leaderboard.yml |
+Terraform (`terraform/modules/secrets`) creates one Secrets Manager container per
+secret with a `REPLACE_ME` placeholder; operators seed real values out-of-band
+after the first apply (see runbook §4). Six app secrets exist:
 
-> The account behind `OPENROUTER_MANAGEMENT_KEY` needs a **credit balance** — the probe
-> and real runs spend actual dollars through the keys it mints.
+| Secret | Purpose | API (ECS) | Worker (EC2) |
+|--------|---------|-----------|--------------|
+| `DATABASE_URL` | Aurora connection string (`postgres://arena:<pw>@<endpoint>:5432/arena`) | ✅ | ✅ |
+| `GITHUB_CLIENT_ID` | GitHub OAuth app client id | ✅ | — |
+| `GITHUB_CLIENT_SECRET` | GitHub OAuth app client secret | ✅ | — |
+| `INTERNAL_API_SECRET` | shared secret for worker → API calls | ✅ | ✅ |
+| `ANTHROPIC_API_KEY` | the judge (Claude) | ✅ | — |
+| `OPENROUTER_MANAGEMENT_KEY` | mints capped per-run keys + pulls the ledger | — | ✅ |
 
-`MOONSHOT_API_KEY` remains dormant because direct Moonshot calls are outside the
-OpenRouter capped-key ledger used for scoring. Re-enabling Kimi requires an
-explicit accounting/integrity design as well as a healthy provider; merely
-adding it back to the allowlist is insufficient.
+- **API (ECS):** `DATABASE_URL`, `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`,
+  `INTERNAL_API_SECRET`, `ANTHROPIC_API_KEY` — injected via the task-def
+  `secrets` block. **`OPENROUTER_MANAGEMENT_KEY` is NOT injected into the API
+  task.**
+- **Worker (EC2):** `DATABASE_URL`, `INTERNAL_API_SECRET`,
+  `OPENROUTER_MANAGEMENT_KEY` — read by the daemon (WS-A).
 
-**`RESULTS_BOT_TOKEN` may lag the others.** full-run.yml degrades gracefully while
-it is unset: the commit-to-main step skips, the run JSON is preserved as a
-workflow artifact (`results-pr<N>`, 90-day retention), and the leaderboard
-dispatch is suppressed. Set the PAT later and the normal commit path takes over.
+> The **Aurora master password** is a separate, **RDS auto-managed** secret (not
+> in the list above). `DATABASE_URL` is assembled from the Aurora endpoint plus
+> that master-password secret; see runbook §4 for the exact command.
 
-**Verify caps before any real run.** Once `OPENROUTER_MANAGEMENT_KEY` is set
-locally (`.env`), run `node --env-file=.env scripts/verify-openrouter.mjs` — it
-burns down the VERIFY markers in `scoring/openrouter.mjs` against the live API
-and proves the per-key credit cap is enforced server-side. Worst-case spend
-≈ $0.05. Do not dispatch smoke/full/baseline until it passes.
+## GitHub Actions (deploy CI)
 
-## Interim: GitHub-hosted eval runs (`EVAL_RUNS_ON` repo variable)
+`deploy.yml` authenticates to AWS via an **OIDC deploy role — there are no static
+AWS access keys**. The role ARN and the Terraform backend config are GitHub
+repository **secrets**/**variables**:
 
-Until the eval box registers, smoke.yml / full-run.yml default to
-`ubuntu-latest`. This mode has **no egress lockdown** (no squid, no internal-only
-network), so it is only acceptable maintainer-gated:
+| Name | Kind | Purpose |
+|------|------|---------|
+| `AWS_DEPLOY_ROLE_ARN` | repo variable | OIDC role assumed by `deploy.yml` (`terraform output deploy_role_arn`) |
+| `TF_BACKEND_BUCKET` | repo secret | S3 bucket holding the Terraform state |
+| `TF_BACKEND_KEY` | repo secret | state object key (e.g. `dev/terraform.tfstate`) |
+| `TF_BACKEND_REGION` | repo secret | backend bucket region |
+| `TF_BACKEND_DDB_TABLE` | repo secret | DynamoDB state-lock table |
 
-1. **Protect the `eval-runner` environment**: repo → Settings → Environments →
-   `eval-runner` → **Required reviewers** → add the maintainer. Every job that
-   can see the secrets then waits for an explicit approval click.
-   *Side effect:* checks.yml's `judge` job uses the same environment for
-   `ANTHROPIC_API_KEY`, so each PR push's judge also waits for approval. That
-   is correct for the maintainer-only interim; when opening to the public,
-   either lift the rule (box mode) or move the judge key to its own
-   unprotected environment.
-2. Spend stays bounded regardless: participant runs mint a key hard-capped at
-   $1.50 (smoke) / $10 (full). The manual `baseline-probe` workflow requires a
-   maintainer-selected, server-side OpenRouter cap ($25/$50/$100) for its one
-   calibration key.
+Other deploy inputs (`ECR_REPOSITORY_URL`, `ECS_CLUSTER_ARN`, `ECS_SERVICE`,
+`MIGRATE_*`, `AWS_REGION`) are non-secret repo **variables** sourced from
+terraform outputs (runbook §3), not credentials.
 
-When the box is up, set the repo **variable** `EVAL_RUNS_ON` to
-`["self-hosted","eval"]` (Settings → Secrets and variables → Actions →
-Variables) — no commit needed to flip.
+## Vercel (UI)
 
-## Local `.env` (baseline probe + local smoke)
-`cp .env.example .env`, fill in, then use Node's loader:
-```bash
-node --env-file=.env competition/runner.mjs --type baseline --author _baseline   # the probe
-node --env-file=.env kit/arena.mjs smoke --trials 1                              # local smoke
-```
-Local runs need: `OPENROUTER_MANAGEMENT_KEY` (probe) and/or `OPENROUTER_API_KEY` (smoke).
+The Next.js UI is deployed on Vercel; its config lives in Vercel project **env
+vars** (WS-E), not in AWS or GitHub:
 
-## Hetzner box (WP7) — not a GitHub secret
-The box is provisioned over SSH (`infra/runner-setup.md`); it registers itself as the
-`eval` self-hosted runner using `GH_RUNNER_TOKEN`. The OpenRouter/Anthropic keys are
-injected into jobs from the `eval-runner` environment — they are **never stored on the box**.
-Add to `.env` for provisioning convenience: `EVAL_BOX_SSH`, `GH_RUNNER_TOKEN`.
+- `NEXT_PUBLIC_ARENA_API_URL` — the public API base URL.
+- `AUTH_*` / GitHub OAuth — auth config (e.g. `AUTH_SECRET`, GitHub OAuth
+  client id/secret for the UI login flow).
+
+## Removed / obsolete — do NOT use
+
+These were part of the previous GitHub-Actions-runner + Neon architecture and are
+**no longer used**. Do not add them as active config anywhere:
+
+- `RESULTS_BOT_TOKEN` — old PAT for committing `results/` (replaced by the API/DB).
+- `GH_RUNNER_TOKEN` — old self-hosted eval-runner registration token.
+- `EVAL_BOX_SSH` — old SSH key for the Hetzner/EC2 eval box provisioning.
+- `GH_REPO_URL` — old runner repo URL.
+- `NEON_API_KEY`, `NEON_PROJECT_ID`, `DATABASE_URL_UNPOOLED` — Neon Postgres
+  (replaced by Aurora + `DATABASE_URL`).
+- `RESULTS_BASE` — old results storage base path.
+- `EVAL_RUNS_ON` — old repo variable selecting the eval runner label.

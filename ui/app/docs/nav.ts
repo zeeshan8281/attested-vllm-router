@@ -5,7 +5,7 @@ export const DOCS_NAV: { href: string; label: string; blurb: string }[] = [
   { href: "/docs/benchmark", label: "The benchmark", blurb: "Terminal-Bench 2.1 and the bounded scoring protocol" },
   { href: "/docs/models", label: "Models", blurb: "The allowlist, the baseline, and routing" },
   { href: "/docs/scoring", label: "Scoring", blurb: "How billed dollars become a rank" },
-  { href: "/docs/pipeline", label: "Submission pipeline", blurb: "PR → judge → smoke gate → scored run" },
+  { href: "/docs/pipeline", label: "Submission pipeline", blurb: "arena submit → judge → queue → scored run" },
   { href: "/docs/integrity", label: "Integrity & anti-abuse", blurb: "Why the numbers can be trusted" },
   { href: "/docs/reading", label: "Reading the site", blurb: "Leaderboard, frontier, heatmap, run detail" },
   { href: "/docs/iterate", label: "Iterating locally", blurb: "The fast local loop before you submit" },

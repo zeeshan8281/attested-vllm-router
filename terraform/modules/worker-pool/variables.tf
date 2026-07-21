@@ -17,3 +17,9 @@ variable "max_size" {
   type    = number
   default = 4
 }
+variable "region" { type = string }
+variable "api_base" { type = string }
+variable "queue_url" { type = string }
+variable "overlay_bucket" { type = string }
+variable "traces_raw_bucket" { type = string }
+variable "secret_prefix" { type = string }

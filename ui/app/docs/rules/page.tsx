@@ -19,7 +19,7 @@ export default function RulesPage() {
         <table className="docs-table">
           <thead><tr><th>Layer</th><th>Yours to tune?</th><th>Notes</th></tr></thead>
           <tbody>
-            <tr><td>Instruction file (<code>claude_md</code>)</td><td>✅ Yes</td><td>The system/behavioral prompt for the agent</td></tr>
+            <tr><td>Instruction file (<code>AGENTS.md</code>)</td><td>✅ Yes</td><td>The system/behavioral prompt for the agent</td></tr>
             <tr><td>Skills (markdown capability files)</td><td>✅ Yes</td><td>Reusable how-to knowledge the agent can pull in</td></tr>
             <tr><td>Agent profiles / personas</td><td>✅ Yes</td><td>Roles, tool preferences, reasoning style</td></tr>
             <tr><td>Plugins &amp; config</td><td>✅ Yes</td><td>Anything the harness layer exposes</td></tr>
@@ -41,19 +41,19 @@ export default function RulesPage() {
           for the <code>fix-git</code> task is not. Every submission is checked:
         </p>
         <pre className="docs-diagram">{`
-   submission ──▶ [ static checks ] ──ok──▶ [ tripwire scan ] ──ok──▶ [ LLM judge ]
-                        │                         │                        │
-                     structure                obvious answer          task-specific
-                     size limits              strings / paths         hints? reject
-                        │                         │                        │
-                        └──── any fail ───────────┴────────────────────────┘
-                                            │
-                                            ▼
-                                    PR blocked, feedback posted
+   submission ──▶ [ tripwire scan ] ──ok──▶ [ relaxed LLM judge ]
+                        │                          │
+                   obvious answer            task-specific
+                   strings / paths           hints? reject
+                        │                          │
+                        └──── any fail ────────────┘
+                                     │
+                                     ▼
+                          rejected, feedback returned
 `}</pre>
         <p className="muted">
           The judge is <code>claude-sonnet-4-6</code> reading your harness against a rubric. If it
-          flags baked-in answers, the PR is blocked with an explanation.
+          flags baked-in answers, <code>arena submit</code> is rejected with an explanation.
         </p>
       </section>
 
@@ -62,11 +62,10 @@ export default function RulesPage() {
         <table className="docs-table">
           <thead><tr><th>Constraint</th><th>Value</th></tr></thead>
           <tbody>
-            <tr><td>Identity</td><td>Verified GitHub login — one entry per person, no impersonation</td></tr>
-            <tr><td>Submission path</td><td><code>submissions/&lt;your-github-login&gt;/</code></td></tr>
+            <tr><td>Identity</td><td>Verified GitHub login from <code>arena login</code> — one entry per person, no impersonation</td></tr>
+            <tr><td>Submission</td><td>Uploaded via <code>arena submit</code> (AGENTS.md + skills/ + agents/)</td></tr>
             <tr><td>Max size</td><td>1 MB</td></tr>
             <tr><td>Max files</td><td>200</td></tr>
-            <tr><td>Smoke runs</td><td>2 per PR per day</td></tr>
           </tbody>
         </table>
       </section>

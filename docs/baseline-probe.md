@@ -1,78 +1,88 @@
-# Baseline probe & config freeze (WP11)
+# Baseline probe & config freeze
 
-The two `-1` sentinels in `competition.toml` — `smoke.gate` and `full.eligibility_bar` —
-are the only numbers the spec can't know until vanilla pi + GLM 5.2 actually runs the
-bench. `config.assertRunnable()` refuses official (non-baseline) runs while either is `-1`.
-This is the one-PR procedure that fills them.
+The ranked leaderboard is gated on a **frozen baseline pass-count**: vanilla pi +
+the baseline model (GLM 5.2) must actually run the bench once before real
+submissions can be ranked. Until a baseline is frozen for a variant, `GET /benchmark`
+reports `baselinePass = -1` and nothing qualifies.
 
-## Prerequisite
-An **OpenRouter management key** (`OPENROUTER_MANAGEMENT_KEY`) and a provisioned eval box
-(or a local run with Docker + harbor, see `competition/LOCAL_SETUP.md`). The baseline run
-is **monthly-budget-exempt** (D2), but still mints an explicitly capped OpenRouter key.
+This baseline is **DB-driven**: the freeze lives in the `benchmark_baselines` table
+and is set via the authenticated internal route `PATCH /internal/baselines/:benchmark/:variant`.
+This runbook is the go-live procedure that fills it. It **spends real money**, so it is a
+maintainer-operated step, not automated CI.
 
-## 1. Run the probe
+The seeded ranked variant is named `full` (see Task 2 seed). All examples below use
+`--benchmark terminal_bench --variant full`.
 
-Before the ranked probe, run the manual `baseline-canary` workflow. It exercises
-the production baseline path on `fix-git` with a server-side $1 cap. Proceed
-only when its result is non-void and its Harbor trial has no errors.
+## Prerequisites
 
-### Recommended: the dedicated eval runner
+1. The **worker is deployed** and polling its SQS queue.
+2. The funded `OPENROUTER_MANAGEMENT_KEY` secret is set for the worker. Baseline runs
+   mint an explicitly capped OpenRouter key from this management key; the cap is
+   enforced server-side by OpenRouter, so a run can never exceed the selected amount.
 
-On the **Actions → baseline-probe → Run workflow** screen, select the default branch,
-select a hard spend cap, check the confirmation box, and run it. The workflow is
-manual-only, targets exactly the `self-hosted` + `eval` runner labels, and uses the protected `eval-runner`
-environment for `OPENROUTER_MANAGEMENT_KEY`. It checks out only trusted default-branch
-code and runs vanilla pi with `models.baseline_model` (currently GLM 5.2).
+## 1. Enqueue a baseline run
 
-When it finishes, download the `baseline-probe-<run id>` artifact. It contains:
+Enqueue a maintainer-triggered `baseline` job for the `full` variant with a
+maintainer-selected hard cap of **$25**, **$50**, or **$100**. Pick the smallest amount
+you expect will let the full GLM 5.2 run finish; a cap exhaustion is preserved as
+evidence but cannot safely freeze the threshold.
 
-- `results/runs/pr0-baseline-a<N>.json` — the workflow-produced run evidence;
-- `baseline-calibration.json` — the ranked and smoke pass counts plus the two proposed
-  frozen values.
+The enqueue mechanism is a **maintainer choice** — either:
 
-The workflow derives the smoke count from the ranked probe's pass vector, so it does not
-need a second paid smoke run. It deliberately does **not** push to `main`; freeze the
-numbers in the separately reviewed PR described below.
+- a one-off SQS `SendMessage` of the baseline job payload (the worker consumes JSON
+  jobs from `QUEUE_URL`, see `worker/src/queue.mjs`), or
+- a temporary internal enqueue endpoint.
 
-The selected cap is enforced server-side by the OpenRouter key. Baselines are exempt
-from the contributor monthly budget, but are never unlimited: the workflow offers
-`$5`, `$10` (default), or `$15`. Select the smallest amount you expect will let the
-32-task GLM 5.2 run finish; a cap exhaustion is preserved as evidence but cannot safely
-freeze the thresholds.
+Whichever is used, the job must be a `baseline`-type run for `terminal_bench` / `full`
+carrying the selected cap. Record the resulting `runId` — you need it for the freeze
+(`--run-id`) so the baseline row points at its evidence.
 
-### Local fallback
+## 2. Read the median pass-count
+
+When the run completes, read the baseline submission's median pass-count from
+`GET /benchmark/:id` — it is the run result's `score` field:
 
 ```bash
-OPENROUTER_MANAGEMENT_KEY=sk-or-... \
-  node competition/runner.mjs --type baseline --author _baseline
-# → results/runs/pr0-baseline-a1.json  { median_pass_count, median_billed_usd, ... }
+curl -s "$ARENA_API_BASE/benchmark/<runId>" | node -e \
+  'process.stdin.on("data",d=>{const j=JSON.parse(d);console.log(j.state, j.result?.score)})'
+# → completed <N>
 ```
-This runs the ranked 32-task bench once (D14 single trial) with the baseline model
-(`models.baseline_model`), pulls billed cost from the key ledger, and writes a
-`run_type: "baseline"` result. The leaderboard pins this row (§7.2).
 
-## 2. Freeze the numbers
-Read `median_pass_count` (call it `B`) from the probe result, then edit `competition.toml`:
+Call that value `N`.
 
-| field | set to | rationale |
-|---|---|---|
-| `full.eligibility_bar` | `B` | must match the baseline pass count to qualify (D16) |
-| `smoke.gate` | `B_smoke − 1` | absolute smoke pass count; announced as "baseline − 1" (smoke-subset §6) |
+## 3. Freeze the pass-count
 
-Also sanity-check the caps (D5): if the probe's billed cost is far from the assumed
-`$1.50 smoke / $10 full`, recalibrate `smoke.cap_usd` / `full.cap_usd` so a legitimate run
-can't hit the cap mid-bench.
+Freeze `N` into the DB via the internal route using the freeze script. The script
+reads `ARENA_API_BASE` and `INTERNAL_API_SECRET` from the environment (the secret is
+sent as the `x-internal-secret` header and is **never logged**):
 
-`B_smoke` = the baseline's pass count **on the 16 smoke tasks** (parse the probe's
-per-task `pass_vector`, or run one `--type smoke` baseline). Keep it separate from the
-32-task ranked `B`.
-
-## 3. Commit
-One PR touching `competition.toml` only. Once merged, `pendingTbd(config)` returns `[]`
-and `assertRunnable()` permits smoke/full runs — the pipeline is live.
-
-## Verify it worked
 ```bash
-node -e 'import("./competition/scoring/config.mjs").then(m=>console.log(m.pendingTbd(m.loadConfig())))'
-# → []   (was: [ 'smoke.gate', 'full.eligibility_bar' ])
+ARENA_API_BASE=… INTERNAL_API_SECRET=… \
+  node scripts/freeze-baseline.mjs \
+    --benchmark terminal_bench --variant full \
+    --pass <N> --run-id <runId>
+# → 200 {"ok":true,"baselinePass":<N>}
 ```
+
+The script exits `0` on success, `1` on a non-OK HTTP response, and `2` if
+`--variant`/`--pass` or the required env vars are missing.
+
+## 4. Verify it worked
+
+`GET /benchmark` should now report the frozen baseline and rank qualifying submissions:
+
+```bash
+curl -s "$ARENA_API_BASE/benchmark?benchmark=terminal_bench&variant=full" | node -e \
+  'process.stdin.on("data",d=>{const j=JSON.parse(d);console.log("baselinePass",j.baselinePass,"ranked",j.ranked.length,"belowBar",j.belowBar.length)})'
+# → baselinePass <N> ranked … belowBar …
+```
+
+Submissions scoring at or above `baselinePass = N` are ranked; those below fall into
+`belowBar`.
+
+## 5. Re-freeze on protocol changes
+
+Re-run this procedure whenever the **scored protocol changes** — i.e. the ranked
+concurrency or the task set changes. The old baseline no longer describes the same
+bench, so it must be recalibrated with a fresh baseline run and re-frozen via
+`scripts/freeze-baseline.mjs`.

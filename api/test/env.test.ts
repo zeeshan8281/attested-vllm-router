@@ -10,6 +10,7 @@ const valid = {
   OVERLAY_BUCKET: "arena-overlays",
   TRACES_RAW_BUCKET: "arena-traces-raw",
   QUEUE_URL_PREFIX: "https://sqs.us-east-1.amazonaws.com/123/arena-",
+  ANTHROPIC_API_KEY: "sk-ant-test",
 };
 
 describe("loadEnv", () => {

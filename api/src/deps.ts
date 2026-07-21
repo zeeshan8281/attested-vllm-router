@@ -12,6 +12,10 @@ export interface Deps {
   queue: JobQueue;
   env: Env;
   githubFetch?: typeof fetch;
+  judge?: (
+    config: { instruction: string; skills: Record<string, string>; agents: Record<string, string> },
+    opts: { apiKey: string },
+  ) => Promise<{ verdict: "clean" | "violation"; confidence: number; reasons: string[] }>;
 }
 
 declare module "hono" {

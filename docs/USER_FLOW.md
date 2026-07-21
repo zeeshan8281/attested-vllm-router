@@ -2,31 +2,31 @@
 
 ```mermaid
 flowchart TD
-  U([Participant]) --> K[Clone repository and use the arena kit]
-  K --> I[Iterate locally with the 16-task smoke set]
-  I --> PR[Open a PR under submissions/GitHub-login]
-  PR --> S[Static containment, manifest, size, and tripwire checks]
-  S --> J[LLM judge reviews the diff]
-  J -->|clean| SM[Funded smoke gate]
-  J -->|suspicious or violation| B[Blocked for maintainer review]
-  SM -->|pass| F[Ranked 32-task benchmark]
-  SM -->|fail| I
-  F --> R[Commit run JSON and regenerate leaderboard]
-  R --> UI[Static leaderboard and run-detail UI]
+  U([Participant]) --> I[Install arena CLI]
+  I --> L[arena login  ·  device-code GitHub auth]
+  L --> C[arena clone  ·  clone the template repo]
+  C --> E[Iterate: edit AGENTS.md / skills / agents; arena run --local]
+  E --> S[arena submit]
+  S --> G[API: relaxed judge + tripwire gate]
+  G -->|blocked| E
+  G -->|clean| Q[Enqueued to SQS]
+  Q --> W[EC2 worker runs terminal_bench]
+  W --> R[Results scored + written to Aurora]
+  R --> B[Leaderboard via GET /benchmark → UI]
 ```
 
 ## In words
 
-1. A participant creates `submissions/<github-login>/`, using the kit template
-   and their own OpenRouter inference key for local iteration.
-2. A pull request may change only that submission directory. Static checks and
-   the LLM judge run before any funded evaluation receives secrets.
-3. A clean submission runs the capped 16-task smoke benchmark. Passing smoke
-   automatically dispatches the capped ranked benchmark.
-4. The pipeline scores actual OpenRouter ledger spend, verifies the model
-   allowlist and other integrity properties, and commits immutable run JSON.
-5. The static UI reads `results/leaderboard.json` and `results/runs/*.json`
-   directly from `mcclurejt/harness-arena` on `main`.
-
-The former enclave-signed router flow is historical and is preserved only in
-`legacy/` and the legacy architecture diagrams.
+1. A participant installs the arena CLI and runs `arena login`, which
+   authenticates via GitHub device code and stores a device token.
+2. `arena clone` fetches the template repo. The participant iterates locally —
+   editing `AGENTS.md`, skills, and agents — and runs `arena run --local` with
+   their own OpenRouter inference key.
+3. `arena submit` sends the harness config to the API, which screens it with a
+   relaxed judge plus tripwire gate, blocking only malicious, obfuscated, or
+   eval-targeting content. Blocked submissions return the participant to local
+   iteration; clean submissions are enqueued to SQS.
+4. An EC2 worker dequeues the job and runs the ranked `terminal_bench` subset.
+5. Results are scored and written to Aurora. The DB-driven leaderboard ranks
+   baseline-qualified submissions cheapest-first and is served via
+   `GET /benchmark` to the UI.

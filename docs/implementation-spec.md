@@ -1,5 +1,19 @@
 # Implementation Spec — Harness-Efficiency Competition
 
+> **SUPERSEDED-ARCHITECTURE NOTE (2026-07-21):** This spec described the **OLD
+> PR/static-JSON build** — submissions as `submissions/<login>/` dir-per-author
+> PRs (D10), results committed to the repo and read by the UI as static JSON with
+> **no backend** (D15), and anti-abuse enforced on the PR git-diff in CI. **The
+> project pivoted to a CLI/API/DB architecture:** participants submit configs via
+> `arena submit` to an API (Bun/Hono on ECS) backed by Aurora + SQS + a worker;
+> the UI reads `GET /benchmark`; anti-abuse runs **server-side** at
+> `POST /benchmark`; the leaderboard is DB-driven (`benchmark_baseline` table +
+> qualification gate). See
+> [`docs/superpowers/specs/2026-07-21-readiness-checklist-design.md`](./superpowers/specs/2026-07-21-readiness-checklist-design.md)
+> for the current design, and `docs/IMPLEMENTED.md` for shipped status. The
+> sections below are retained as the **historical decision record**; load-bearing
+> drifted decisions carry inline "**superseded by**" notes.
+
 > Repository note (2026-07-16): implementation moved from the historical
 > `arena-router` v2 branch to `mcclurejt/harness-arena` on `main`. Repository,
 > branch, and OAuth references below record the design context in which this
@@ -23,7 +37,7 @@ This spec supersedes those docs wherever they conflict (a handful of policies we
 
 Participants modify a **vanilla pi CLI harness** connected to OpenRouter — plugins, skills, agent profiles, configuration; anything except pi's source — to minimize inference spend on **Terminal-Bench 2.x** while passing at least as many tasks as the vanilla-pi + GLM 5.2 baseline. Score = **actual billed dollars from OpenRouter's generation ledger**.
 
-Flow:
+Flow *(HISTORICAL — the OLD PR/static-JSON flow; superseded by the CLI/API/DB pivot, see the note after the diagram)*:
 
 ```
 participant iterates locally (own key, 16-task smoke set, kit CLI)
@@ -47,6 +61,14 @@ participant iterates locally (own key, 16-task smoke set, kit CLI)
 leaderboard regenerated (static JSON) → web UI
 ```
 
+> **Superseded by the CLI/API/DB pivot:** the flow above is historical. In the
+> shipped system participants run `arena submit` (config → API), the API
+> validates + enqueues to SQS, a worker executes the run, results are written as
+> **DB rows** (`PATCH /internal/runs`), and the UI reads `GET /benchmark`. The
+> "leaderboard regenerated (static JSON)" step is replaced by a DB-driven
+> leaderboard (`benchmark_baseline` table + qualification gate). Anti-abuse is a
+> server-side gate at `POST /benchmark`, not a per-push PR-diff CI stage.
+
 ### 1.1 Decision ledger (locked 2026-07-16/17)
 
 | # | Decision | Value |
@@ -60,12 +82,12 @@ leaderboard regenerated (static JSON) → web UI
 | D7 | Foundation | **hybrid** — greenfield eval pipeline; carry over web UI + GitHub OAuth identity; router/grader/attestation retired |
 | D8 | Repo | **pivot arena-router in place**, no backwards compatibility required (repo has no critical traffic) |
 | D9 | Compute | **self-hosted dedicated bare-metal** runner (Hetzner AX52-class, 16 cores/64 GB, ~$70–120/mo); Docker-capable, so a future Harness-Bench tier needs no infra change |
-| D10 | Submissions | **dir-per-author monorepo**: PRs into `submissions/<github-login>/` |
+| D10 | Submissions | ~~**dir-per-author monorepo**: PRs into `submissions/<github-login>/`~~ **SUPERSEDED:** submissions are API-driven configs via `arena submit` (CLI assembles the config, POSTs it to the API); there is no `submissions/<login>/` PR path. |
 | D11 | Automation scope | **fully automated end-to-end** — no human-in-the-loop steps in the happy path, including first-time contributors (judge + caps are the only gate) |
 | D12 | Judge gating | judge blocks on **`suspicious` and `violation`**; block reason must be trivially surfaceable to both submitter and admins (§5.3) |
 | D13 | Judge model | **Claude Sonnet 4.6** (`claude-sonnet-4-6`), Anthropic API — deliberately outside the competition model pool |
 | D14 | Full-run trials | **single trial** over the fixed 32-task ranked subset; median-of-3 stays smoke-only |
-| D15 | Results store | **committed to repo**: bot commits per-run JSON + regenerated leaderboard to `results/` on main; web UI reads static JSON |
+| D15 | Results store | ~~**committed to repo**: bot commits per-run JSON + regenerated leaderboard to `results/` on main; web UI reads static JSON~~ **REVERSED:** results are **DB rows** written via `PATCH /internal/runs` to Aurora; there **is** an API + database (the OLD "no new backend" premise no longer holds). The UI reads `GET /benchmark`; the leaderboard is DB-driven (WS-B: `benchmark_baseline` table + qualification gate). No per-run JSON is committed to the repo. |
 | D16 | Eligibility bar | full-run pass count ≥ `B_full` — frozen absolute after probe, no noise margin; rank eligible entries by lowest billed dollars |
 | D17 | Season rules | **out of scope** — spec the live leaderboard only; prizes/finalization designed later |
 | D18 | Egress enforcement | **HTTP(S) proxy allowlist** (squid, CONNECT-hostname rules) on an internal-only Docker network |
@@ -137,13 +159,21 @@ arena-router/
 
 ## 3. Identity and permissions model
 
+> **Superseded by the CLI/API/DB pivot (WS-B + WS-C):** the PR/path-containment
+> identity model below is historical. In the shipped system, participant identity
+> and submission ownership are established via the API (device-token auth); there
+> is no `submissions/<login>/` PR path to gate. The `RESULTS_BOT_TOKEN` /
+> `results/` commit flow described here is retired — results are DB rows written
+> by the worker via `PATCH /internal/runs`, and the leaderboard is served from the
+> DB (`GET /benchmark`), so no bot pushes commits to a `results/` directory.
+
 - **Participant identity = GitHub login** (carried over from the existing arena's verified-GitHub-identity decision). `submissions/<github-login>/` MUST equal the PR author's login — checked in §5.1; mismatch = block.
 - One directory per author; an author's newer merged PR supersedes their older entry on the leaderboard (leaderboard shows each author's best eligible run, §7.2).
 - **Secrets** live in a GitHub *environment* (`eval-runner`) bound to the self-hosted runner:
   - `OPENROUTER_MANAGEMENT_KEY` — Provisioning API only, cannot do inference.
   - `ANTHROPIC_API_KEY` — judge calls only.
   - `RESULTS_SIGNING_KEY` — minisign secret key for results files.
-  - `RESULTS_BOT_TOKEN` — fine-grained PAT, contents:write on this repo only, used to push `results/` commits.
+  - `RESULTS_BOT_TOKEN` — *(superseded — retired with the `results/` commit flow; see the §3 note above)* fine-grained PAT, contents:write on this repo only, used to push `results/` commits.
 - Fork PRs get **no secrets** by default GitHub semantics. The judge job (needs `ANTHROPIC_API_KEY`) therefore runs via `pull_request_target` **with an explicit hard rule: never execute PR code in that context** — the judge only *reads the diff* (via the GitHub API, not a checkout of PR code). Smoke/full jobs run on the self-hosted runner against a checkout of the PR merge ref, gated behind the judge check.
 
 ---
@@ -178,6 +208,14 @@ Maintainer changes to `vendor/`, `pipeline/`, workflows etc. go through normal m
 
 ## 5. Stage 1 — checks & judge (`checks.yml`, every push, ~free)
 
+> **Superseded by the CLI/API/DB pivot (WS-C server-side gate):** the PR-diff CI
+> stage below is historical. Anti-abuse now runs **server-side** at
+> `POST /benchmark`: the API applies the static tripwire and a **relaxed**
+> Claude-Sonnet judge that blocks only **malicious / obfuscated / eval-targeting**
+> submissions. The PR path-containment stage (`checks.mjs`) is retired; the CLI
+> `assemble` step plus API-side validation replace it (there is no submission PR
+> to diff). See `docs/ci-anti-abuse.md` for the reframed gate.
+
 ### 5.1 Static checks (fail-fast, no LLM)
 
 Ordered; first failure blocks with a distinct check-run annotation:
@@ -210,6 +248,12 @@ Verdict flapping guard: the judge runs per-push on the diff SHA; identical diff 
 
 ### 6.1 Run orchestration (`runner.ts`)
 
+> **Superseded by the CLI/API/DB pivot:** the GitHub-Actions runner orchestration
+> below is historical. In the shipped system, runs are enqueued by the API to SQS
+> and executed by a worker; results are persisted as **DB rows** via
+> `PATCH /internal/runs` (step 8's "push to `results/runs/` via `RESULTS_BOT_TOKEN`"
+> is retired), and the smoke→full gate / leaderboard live in the DB.
+
 Common sequence for both run types:
 
 1. Acquire concurrency slot (GitHub Actions `concurrency` groups: smoke keyed per-author, full keyed org-wide with max 1; queued not cancelled).
@@ -219,7 +263,7 @@ Common sequence for both run types:
 5. Pull the key's generation records (this is the *only* cost source; nothing self-reported).
 6. **Validity assertions** (`ledger.ts`): `byok_usage == 0`; every record's model is either an allowlisted public slug or an exact reviewed dated ledger resolution declared for that slug in `models.json`, and is not `:free`; no records timestamped after teardown (post-teardown record → incident flag in the results file + run voided). Prefix matching is forbidden.
 7. Delete the key. Schedule a **T+30min re-check** of the key's ledger (via a `workflow_dispatch`d verification job) to catch post-teardown records that landed late.
-8. Emit results JSON (§7.1), sign, push to `results/runs/` on main via `RESULTS_BOT_TOKEN`.
+8. Emit results JSON (§7.1), sign, push to `results/runs/` on main via `RESULTS_BOT_TOKEN`. *(Superseded — see the §6.1 note: results are now DB rows via `PATCH /internal/runs`.)*
 9. Smoke only: gate = median pass count ≥ `smoke.gate` (`TBD(probe)`); pass → `full-run.yml` dispatched automatically (D6).
 
 ### 6.2 pi ↔ Harbor agent adapter (`agent/pi_agent.py`) — the load-bearing new component
@@ -276,6 +320,13 @@ Plus two inline warnings: the task-agnosticity rule (judge prompt is public at `
 
 ## 7. Results, leaderboard, UI
 
+> **Superseded by the CLI/API/DB pivot (WS-B DB leaderboard):** the committed
+> `results/` JSON + static-leaderboard model in §7.1–§7.3 is historical. Results
+> are **DB rows** in Aurora (written by the worker via `PATCH /internal/runs`),
+> the leaderboard is DB-driven (`benchmark_baseline` table + a qualification
+> gate), and the UI reads `GET /benchmark` — **not** static JSON committed to the
+> repo. §7.3's "No new backend (D15)" no longer holds: there is an API + Aurora.
+
 ### 7.1 Per-run results file — `results/runs/<run-id>.json`
 
 `run-id` = `pr<number>-<smoke|full>-a<attempt>` (matches key name). Schema (source of truth: `results.ts` types; JSON Schema exported to `results/schema/run.schema.json`):
@@ -322,6 +373,11 @@ Regenerated by `results.ts` after every full run (and on demand):
 - Season finalization/prizes: out of scope (D17) — the JSON is append-only history, so any future season rule can be computed retroactively.
 
 ### 7.3 Web UI (`web/`)
+
+> **Superseded (D15 reversed):** the UI does **not** read committed static JSON
+> and there **is** a new backend. In the shipped system the UI reads
+> `GET /benchmark` from the API (Bun/Hono on ECS) backed by Aurora; the
+> leaderboard is DB-driven. The paragraph below is the historical design.
 
 Carried over (D7). Changes: delete router/attestation-era views; leaderboard page reads `results/leaderboard.json` (raw.githubusercontent or bundled at deploy); run-detail page renders a `results/runs/*.json` (pass vector grid, cost breakdown, validity panel, anomaly flags); GitHub OAuth identity kept as-is for any authored actions. No new backend (D15).
 

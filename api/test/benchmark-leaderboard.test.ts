@@ -1,70 +1,76 @@
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "bun:test";
-import { makeTestApp } from "./helpers/app";
+import { afterAll, beforeEach, describe, expect, it, test } from "bun:test";
+import {
+  closeLeaderboardApp,
+  getLeaderboard,
+  leaderboardApp,
+  seedBaseline,
+  seedLeaderboardScenario,
+  seedScoredSubmission,
+} from "./helpers/benchmark";
 import { seedCatalog } from "./helpers/seed";
-import * as s from "../src/db";
-import { contentHash } from "@harness-arena/shared";
 
-let t: Awaited<ReturnType<typeof makeTestApp>>;
+afterAll(async () => { await closeLeaderboardApp(); });
 
-beforeAll(async () => { t = await makeTestApp(); });
-afterAll(async () => { await t.pool.end(); });
+// --- Baseline qualification gate (WS-B Task 4) ---
 
-async function seedScoredSubmission(score: string, durationMs: number, costUsd: string) {
-  const seeded = await seedCatalog(t.deps.db);
-  const hash = contentHash("i", {}, {});
-  const [cfg] = await t.deps.db.insert(s.harnessConfigs)
-    .values({ versionedHarnessId: seeded.vhLatest.id, instruction: "i", skills: {}, agents: {}, contentHash: hash + score }).returning();
-  const [sub] = await t.deps.db.insert(s.benchmarkSubmissions)
-    .values({ userId: seeded.userId, benchmarkId: seeded.benchmarkId, primaryProviderModelId: seeded.providerModelId, harnessConfigId: cfg.id, variantId: seeded.variantId })
-    .returning();
-  // primary + a second (haiku) model used in a 'reviewer' role, to exercise uses_model
-  await t.deps.db.insert(s.benchmarkSubmissionModels).values([
-    { submissionId: sub.id, providerModelId: seeded.providerModelId, role: "primary" },
-    { submissionId: sub.id, providerModelId: seeded.providerModelHaikuId, role: "reviewer" },
-  ]);
-  const [run] = await t.deps.db.insert(s.benchmarkRuns).values({ submissionId: sub.id, startedAt: new Date(), completedAt: new Date() }).returning();
-  await t.deps.db.insert(s.benchmarkResults).values({ runId: run.id, score, durationMs, costUsd });
-  return sub.id;
-}
+test("GET /benchmark ranks only submissions meeting the frozen baseline", async () => {
+  // baseline_pass = 4; s1 pass=5 cost=2, s2 pass=5 cost=1, s3 pass=2 cost=0.1
+  await seedLeaderboardScenario({ baselinePass: 4, submissions: [
+    { key: "s1", pass: 5, cost: "2.00" },
+    { key: "s2", pass: 5, cost: "1.00" },
+    { key: "s3", pass: 2, cost: "0.10" },
+  ]});
+  const lb = await getLeaderboard();
+  expect(lb.baselinePass).toBe(4);
+  expect(lb.ranked.map((r: any) => Number(r.score) >= 4).every(Boolean)).toBe(true);
+  expect(lb.ranked.length).toBe(2);
+  expect(Number(lb.ranked[0].costUsd)).toBe(1.0); // cheapest qualified first
+  expect(lb.belowBar.length).toBe(1);        // s3 below baseline
+  expect(lb.rows.length).toBe(2);            // rows == ranked (backward compat)
+  expect(Number(lb.rows[0].costUsd)).toBe(1.0);
+});
 
-describe("GET /benchmark", () => {
-  beforeEach(async () => { await t.reset(); });
+test("GET /benchmark ranks nobody when the baseline is unfrozen (-1)", async () => {
+  await seedLeaderboardScenario({ baselinePass: -1, submissions: [{ key: "s1", pass: 9, cost: "1.00" }] });
+  const lb = await getLeaderboard();
+  expect(lb.baselinePass).toBe(-1);
+  expect(lb.ranked.length).toBe(0);
+  expect(lb.rows.length).toBe(0);
+  expect(lb.belowBar.length).toBe(1);
+});
 
-  it("orders by score descending by default", async () => {
-    await seedScoredSubmission("0.50", 100, "1.0");
-    await seedScoredSubmission("0.90", 200, "2.0");
-    const res = await t.app.request("/benchmark");
-    expect(res.status).toBe(200);
-    const { rows } = (await res.json()) as any;
-    expect(rows.length).toBe(2);
-    expect(Number(rows[0].score)).toBe(0.9);
-    expect(Number(rows[1].score)).toBe(0.5);
-  });
+// --- Ordering / filtering, now behind a permissive frozen baseline (pass>=0) ---
 
-  it("orders by time ascending when order_by=time&asc=true", async () => {
-    await seedScoredSubmission("0.50", 300, "1.0");
-    await seedScoredSubmission("0.90", 100, "2.0");
-    const res = await t.app.request("/benchmark?order_by=time&asc=true");
-    const { rows } = (await res.json()) as any;
-    expect(rows[0].durationMs).toBe(100);
+describe("GET /benchmark filtering", () => {
+  beforeEach(async () => { const t = await leaderboardApp(); await t.reset(); });
+
+  it("orders qualified rows cheapest-first", async () => {
+    const t = await leaderboardApp();
+    const seeded = await seedCatalog(t.deps.db);
+    await seedBaseline(t.deps.db, seeded, 0);
+    await seedScoredSubmission(t.deps.db, seeded, { key: "a", score: "5", costUsd: "2.0" });
+    await seedScoredSubmission(t.deps.db, seeded, { key: "b", score: "9", costUsd: "1.0" });
+    const lb = await getLeaderboard();
+    expect(lb.rows.length).toBe(2);
+    expect(Number(lb.rows[0].costUsd)).toBe(1.0);
   });
 
   it("filters by username", async () => {
-    await seedScoredSubmission("0.50", 100, "1.0");
-    const res = await t.app.request("/benchmark?username=ada");
-    expect(((await res.json()) as any).rows.length).toBe(1);
-    const none = await t.app.request("/benchmark?username=nobody");
-    expect(((await none.json()) as any).rows.length).toBe(0);
+    const t = await leaderboardApp();
+    const seeded = await seedCatalog(t.deps.db);
+    await seedBaseline(t.deps.db, seeded, 0);
+    await seedScoredSubmission(t.deps.db, seeded, { key: "a", score: "5", costUsd: "1.0" });
+    expect((await getLeaderboard("?username=ada")).rows.length).toBe(1);
+    expect((await getLeaderboard("?username=nobody")).rows.length).toBe(0);
   });
 
   it("model filters by primary; uses_model matches any role", async () => {
-    await seedScoredSubmission("0.50", 100, "1.0");
-    // primary is claude-sonnet, reviewer is anthropic/claude-haiku-4
-    const primary = await t.app.request("/benchmark?model=claude-sonnet");
-    expect(((await primary.json()) as any).rows.length).toBe(1);
-    const primaryHaiku = await t.app.request("/benchmark?model=anthropic/claude-haiku-4");
-    expect(((await primaryHaiku.json()) as any).rows.length).toBe(0); // haiku is not the primary
-    const usesHaiku = await t.app.request("/benchmark?uses_model=anthropic/claude-haiku-4");
-    expect(((await usesHaiku.json()) as any).rows.length).toBe(1); // used in the reviewer role
+    const t = await leaderboardApp();
+    const seeded = await seedCatalog(t.deps.db);
+    await seedBaseline(t.deps.db, seeded, 0);
+    await seedScoredSubmission(t.deps.db, seeded, { key: "a", score: "5", costUsd: "1.0" });
+    expect((await getLeaderboard("?model=claude-sonnet")).rows.length).toBe(1);
+    expect((await getLeaderboard("?model=anthropic/claude-haiku-4")).rows.length).toBe(0); // haiku is not the primary
+    expect((await getLeaderboard("?uses_model=anthropic/claude-haiku-4")).rows.length).toBe(1); // used in the reviewer role
   });
 });

@@ -25,7 +25,10 @@ export async function makeTestApp(overrides: Partial<Deps> = {}) {
     overlays: overrides.overlays ?? fakeOverlays(),
     traces: overrides.traces ?? fakeTraces(),
     queue: overrides.queue ?? fakeQueue(),
-    env: overrides.env ?? ({ INTERNAL_API_SECRET: "test-internal" } as never),
+    env: overrides.env ?? ({ INTERNAL_API_SECRET: "test-internal", ANTHROPIC_API_KEY: "test-anthropic" } as never),
+    // Default the anti-abuse judge to clean so POST /benchmark tests never hit the
+    // real Anthropic API. Tests that exercise the gate inject their own judge.
+    judge: overrides.judge ?? (async () => ({ verdict: "clean", confidence: 1, reasons: [] })),
     ...overrides,
   };
   const app = buildApp(deps);

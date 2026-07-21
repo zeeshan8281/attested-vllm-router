@@ -12,23 +12,23 @@ const MODELS: { slug: string; tier: string; note: string }[] = [
 const STEPS: { title: string; body: string }[] = [
   {
     title: "Iterate locally",
-    body: "Tweak your harness — plugins, skills, agent profiles, config — then run `arena smoke` against a 16-task subset with your own OpenRouter key. You see pass count and cost in seconds.",
+    body: "Install the `arena` CLI, run `arena login`, then `arena clone` the template repo. Tweak your harness — AGENTS.md, skills, agent profiles, config — and run `arena run --local` against a task subset with your own OpenRouter key + harbor. You see pass count and cost in seconds.",
   },
   {
-    title: "Open a PR",
-    body: "Submit into submissions/<your-github-login>/. Your identity is your verified GitHub login — one entry per person, no impersonation.",
+    title: "Submit",
+    body: "Run `arena submit`. Your identity is your verified GitHub login from `arena login` — one entry per person, no impersonation. The run is uploaded to the API; there is no PR.",
   },
   {
-    title: "Checks + judge",
-    body: "Static checks and a tripwire scan run first, then an LLM judge (Claude Sonnet 4.6) blocks any task-specific hints or embedded solutions. Harness engineering only — no answers baked in.",
+    title: "API screens it",
+    body: "The API runs a tripwire scan and a relaxed LLM judge (Claude Sonnet 4.6) that blocks any task-specific hints or embedded solutions. Harness engineering only — no answers baked in. A clean submission is accepted and queued.",
   },
   {
-    title: "Smoke gate",
-    body: "CI mints a capped ($1.50) OpenRouter key and runs median-of-3 × 16 tasks. Billed cost is pulled straight from OpenRouter's generation ledger, and the run gates on pass count.",
+    title: "Queued + run",
+    body: "The accepted run is queued; an EC2 worker picks it up and runs the full terminal_bench suite once on org-funded infra with a capped key. Billed cost is pulled straight from OpenRouter's generation ledger — never self-reported.",
   },
   {
-    title: "Full run + score",
-    body: "On a pass, a capped ($10) key runs all 89 tasks once. The billed dollars from the ledger is your score, committed to the leaderboard. Cost is real billed spend — caching included — never self-reported, run on org-funded infra so nobody can fudge it.",
+    title: "Results + score",
+    body: "The worker writes results to the database: pass count and the billed dollars from the ledger. That dollar figure is your score, and it appears on the leaderboard read live from the DB. Cost is real billed spend — caching included — run on org-funded infra so nobody can fudge it.",
   },
 ];
 

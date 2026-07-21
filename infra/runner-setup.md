@@ -1,3 +1,10 @@
+> **SUPERSEDED (2026-07-21):** This documents the OLD self-hosted GitHub-Actions
+> runner + squid-proxy eval box. The pivoted architecture runs evals on an EC2
+> worker-pool ASG provisioned by `terraform/` (see `docs/deploy-runbook.md`). This
+> file and the rest of `infra/` (docker-compose.yml, runner/, squid/, worker/,
+> prepull-images.sh) are retained for historical reference and are NOT part of the
+> current deploy. Removing `infra/` is a tracked cleanup follow-up.
+
 # Eval-box provisioning runbook (impl-spec §6.3 / §6.4)
 
 Provisioning + operation of the single dedicated eval box for AutoRouter Arena

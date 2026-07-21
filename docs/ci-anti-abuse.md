@@ -1,5 +1,19 @@
 # CI Anti-Abuse & Spend Containment
 
+> **ARCHITECTURE-PIVOT NOTE (2026-07-21):** this doc was written for the OLD
+> PR-diff CI model, where a submission was a `submissions/<login>/` PR and the
+> tripwire + LLM judge ran on the **PR git-diff**. The project pivoted to a
+> **CLI/API/DB architecture**: submissions are configs sent via `arena submit` to
+> the API, so anti-abuse now runs **server-side at `POST /benchmark`**, not on a
+> PR diff. The gate is **relaxed** — it blocks only **malicious**, **obfuscated**,
+> or **eval-targeting** submissions (the CLI `assemble` step + API validation
+> replace the PR path-containment/`checks.mjs` stage, which is **retired** — there
+> is no submission PR to diff). Spend containment (per-run provisioned keys,
+> caps, egress allowlisting) is unchanged and still applies to the server-side
+> worker that executes runs. Where sections below say "PR" / "submission diff" /
+> "every submission push," read them as the server-side `POST /benchmark` gate.
+> See `docs/superpowers/specs/2026-07-21-readiness-checklist-design.md` (WS-C).
+
 Companion to [benchmark-cost-survey.md](./benchmark-cost-survey.md) and [smoke-subset.md](./smoke-subset.md). CI is org-funded; this doc defines how we keep that safe. A submitted PR is **arbitrary code** (plugins, skills, agent profiles) that CI executes with funded inference, so there are four distinct surfaces:
 
 1. **The money** — runaway or malicious spend.
@@ -39,7 +53,7 @@ Key exfiltration is thereby neutered as a spend attack: a leaked key is capped a
 
 | Layer | Trigger | Cost to org | Limits |
 |---|---|---|---|
-| Static checks + LLM judge (§3) | every submission push | ~$0 + one cheap judge call | none |
+| Static checks + LLM judge (§3) | every `POST /benchmark` submission | ~$0 + one cheap judge call | none |
 | Smoke gate | auto for contributors with a prior merged PR; maintainer approval for first-timers | ≤$1.50 | 2 smoke runs / PR / day; 1 concurrent run per author |
 | Full run | **auto on smoke pass** | ≤$10 | 1 full run / PR / day; org-wide concurrency 1–2 |
 
@@ -55,18 +69,25 @@ Mechanics:
 
 ### 3a. Task-agnosticity rule + LLM judge
 
+> **Server-side gate (pivot):** enforcement below now runs inside the API at
+> `POST /benchmark` on the submitted config — **not** on a PR git-diff. The judge
+> is **relaxed**: it blocks only clearly **malicious / obfuscated / eval-targeting**
+> submissions, rather than triaging every `suspicious` shading. The PR
+> path-containment stage (`checks.mjs`) that used to precede it is **retired**;
+> the CLI `assemble` step plus API-side config validation replace it.
+
 Bright-line rule: **submissions may not contain task-specific content** — no task names, no solution strings, no benchmark-conditional branching ("if the prompt mentions FEAL ciphers...").
 
 Enforcement is layered:
 
-1. **Static tripwire** (free, every submission push): grep the diff for the 84 scored task IDs and a curated list of distinctive solution strings. Catches lazy embedding.
-2. **LLM judge** (every submission push, cheap model, runs on the submission diff): judges whether the harness is *overly catered to the benchmark* rather than generally useful. Maintenance-only PRs receive a no-op successful required check without an LLM call; PRs mixing submission and non-submission paths fail before judging. The judge sees the diff plus the task-agnosticity rule and returns a graded verdict:
-   - `clean` — proceeds to smoke automatically.
-   - `suspicious` — proceeds, but the PR is labeled for mandatory human review before any leaderboard placement; the judge's rationale is posted as a PR comment so the author can respond.
-   - `violation` — run blocked pending maintainer override.
+1. **Static tripwire** (free, run server-side at `POST /benchmark`): grep the submitted config for the 84 scored task IDs and a curated list of distinctive solution strings. Catches lazy embedding.
+2. **LLM judge** (run server-side at `POST /benchmark`, cheap model, on the submitted config): judges whether the harness is **malicious, obfuscated, or eval-targeting** — i.e. overly catered to the benchmark rather than generally useful. The judge sees the config plus the task-agnosticity rule and returns a graded verdict:
+   - `clean` — accepted, the run is enqueued.
+   - `suspicious` — accepted, but flagged for review before any leaderboard placement; the judge's rationale is retained so the author can respond.
+   - `violation` — submission **rejected** at the API (malicious/obfuscated/eval-targeting).
 
-   Judge design notes: prompt it to look for task-name/solution knowledge in disguised form (encoded strings, oddly specific heuristics matching known tasks, category-specific hardcoding that mirrors the TB category list), benchmark-shaped prompt engineering ("you are solving a Terminal-Bench task"), and skills whose usefulness collapses outside the 84 tasks. The judge is a **triage tool, not the verdict** — final calls on `suspicious`/`violation` are human. Judge model should be cheap (this runs on every push) and its prompt versioned in-repo so authors can read exactly what is being checked.
-3. **Mandatory human diff review** before prize/top-leaderboard placement regardless of judge verdict. Diffs are plugins/skills/configs — small and reviewable by design.
+   Judge design notes: prompt it to look for task-name/solution knowledge in disguised form (encoded strings, oddly specific heuristics matching known tasks, category-specific hardcoding that mirrors the TB category list), benchmark-shaped prompt engineering ("you are solving a Terminal-Bench task"), and skills whose usefulness collapses outside the 84 tasks. Judge model should be cheap (this runs on every submission) and its prompt versioned in-repo so authors can read exactly what is being checked.
+3. **Mandatory human review** before prize/top-leaderboard placement regardless of judge verdict. Submitted configs are plugins/skills/configs — small and reviewable by design.
 4. **Anomaly flag in scoring**: a pass with implausibly low tokens (e.g. a hard task solved in <5k total tokens) auto-flags for review; not auto-disqualifying.
 
 The LLM judge replaces the earlier perturbed-holdout idea as the primary overfitting defense (holdout variants remain an option for adjudicating contested cases at season end, but nobody has to maintain secret mutated tasks year-round).

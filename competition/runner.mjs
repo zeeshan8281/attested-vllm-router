@@ -20,7 +20,7 @@ import { parseHbResult } from "./scoring/hb-results.mjs";
 import { checkIntegrity, expandLedgerAllowlist } from "./scoring/integrity.mjs";
 import { budgetCheck, readRuns } from "./scoring/budget.mjs";
 import { aggregate, smokeGate } from "./scoring/score.mjs";
-import { buildRunResult, writeRun } from "./scoring/results.mjs";
+import { buildRunResult } from "./scoring/results.mjs";
 
 const REPO_ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const AGENT_IMPORT = "pi_agent:PiAgent";
@@ -258,6 +258,33 @@ export async function generationIdsFromHarborRun(runDir) {
 }
 
 /**
+ * Aggregate generation records into a per-model token breakdown. Dollars are NOT
+ * split per model (the billed ledger is only an aggregate); the full run cost is
+ * assigned to the primary model (most tokens), 0 to the rest, so the sum equals
+ * the billed ledger exactly. (WS-A 3b decision.)
+ */
+export function aggregateModelCosts(gens, runCostUsd) {
+  const byModel = new Map();
+  for (const g of gens ?? []) {
+    const m = g.model;
+    if (!m) continue;
+    const acc = byModel.get(m) ?? { provider_model_id: m, input_tokens: 0, output_tokens: 0, cache_read_tokens: 0 };
+    acc.input_tokens += g.tokens_prompt || 0;
+    acc.output_tokens += g.tokens_completion || 0;
+    acc.cache_read_tokens += g.cache_read_tokens || 0;
+    byModel.set(m, acc);
+  }
+  const rows = [...byModel.values()];
+  if (rows.length === 0) return [];
+  // primary = most total tokens (tie broken by first insertion order)
+  let primary = rows[0];
+  for (const r of rows) {
+    if ((r.input_tokens + r.output_tokens) > (primary.input_tokens + primary.output_tokens)) primary = r;
+  }
+  return rows.map((r) => ({ ...r, cost_usd: r === primary ? Number(runCostUsd) || 0 : 0 }));
+}
+
+/**
  * Orchestrate a run. `deps` (all injectable):
  *   mint(name, cap) -> {key, hash}
  *   runTrial(key, {tasks, model, submission, trialIndex}) -> harbor result.json object
@@ -366,6 +393,9 @@ export async function runRun({ config, type, pr, author, submission, model, task
   }
 
   const offAllowlist = integrity.flags.some((f) => f.type === "off-allowlist" || f.type === "free-variant");
+  // Per-model token breakdown (truthful) + aggregate billed cost. The full billed ledger
+  // total (finalStatus.usage) is assigned to the primary model; sum == the ledger (WS-A 3b).
+  const modelCosts = aggregateModelCosts(gens, finalStatus.usage);
   const result = buildRunResult({
     runId, runType: type, pr, author, benchmark,
     entryName: deps.entryName, submissionSha: deps.submissionSha,
@@ -380,6 +410,7 @@ export async function runRun({ config, type, pr, author, submission, model, task
       void_reason: integrity.void ? integrity.flags : null,
     },
     anomalyFlags: integrity.flags.filter((f) => f.severity !== "void"),
+    modelCosts,
   });
 
   if (type === "smoke") {
@@ -404,7 +435,7 @@ function voidResult({ runId, type, pr, author, benchmark, reason, now, startedAt
 }
 
 // ---- live deps (used by the CLI) ----
-function liveDeps({ mgmt, outRoot, concurrency, agentTimeoutMultiplier, wallTimeoutMs }) {
+export function liveDeps({ mgmt, outRoot, concurrency, agentTimeoutMultiplier, wallTimeoutMs }) {
   return {
     now: () => new Date().toISOString(),
     mint: (name, cap) => mintKey(mgmt, name, cap),
@@ -586,8 +617,11 @@ async function main(argv) {
       });
   const deps = { ...backendDeps, startedAt: new Date().toISOString(), priorRuns: readRuns(runsDir) };
   const result = await runRun({ config, type, pr, author, submission, model, task, taskSet, attempt, baselineCap, deps });
-  const path = writeRun(runsDir, result);
-  console.log(`[runner] ${type} → ${path}  pass=${result.median_pass_count} cost=$${result.median_billed_usd}`);
+  // Dev tool: print the run-result JSON to stdout (the new flow never writes results/;
+  // the leaderboard is served from GET /benchmark). content_sha256 is omitted since it's
+  // stamped only when a run is persisted by the trusted CI path.
+  console.log(JSON.stringify({ ...result, content_sha256: undefined }, null, 2));
+  console.log(`[runner] ${type} pass=${result.median_pass_count} cost=$${result.median_billed_usd}`);
   if (type === "smoke") console.log(`[runner] smoke gate: ${result.smoke_gate?.pass ? "PASS" : "FAIL"} (${result.median_pass_count} vs ${benchmarkSections(config).smoke.gate})`);
   process.exit(result.validity?.voided ? 1 : 0);
 }
