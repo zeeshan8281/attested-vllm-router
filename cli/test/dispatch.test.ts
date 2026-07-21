@@ -6,7 +6,7 @@ describe("dispatch", () => {
     const out: string[] = [];
     const code = await cli([], { log: (s) => out.push(s), error: () => {} });
     expect(code).toBe(0);
-    expect(out.join("\n")).toContain("arena —");
+    expect(out.join("\n")).toContain("ha —");
   });
 
   it("unknown command exits non-zero", async () => {
@@ -18,7 +18,7 @@ describe("dispatch", () => {
     const out: string[] = [];
     const code = await cli(["version"], { log: (s) => out.push(s), error: () => {} });
     expect(code).toBe(0);
-    expect(out.join("\n")).toMatch(/arena \d+\.\d+\.\d+/);
+    expect(out.join("\n")).toMatch(/ha \d+\.\d+\.\d+/);
     expect(out.join("\n")).toContain("api:");
   });
 

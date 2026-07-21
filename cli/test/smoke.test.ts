@@ -6,13 +6,13 @@ describe("cli entry", () => {
     const out: string[] = [];
     const code = await run([], { log: (s) => out.push(s), error: () => {} });
     expect(code).toBe(0);
-    expect(out.join("\n")).toContain("arena —");
+    expect(out.join("\n")).toContain("ha —");
   });
 
   it("prints a version string", async () => {
     const out: string[] = [];
     const code = await run(["version"], { log: (s) => out.push(s), error: () => {} });
     expect(code).toBe(0);
-    expect(out.join("\n")).toMatch(/arena \d+\.\d+\.\d+/);
+    expect(out.join("\n")).toMatch(/ha \d+\.\d+\.\d+/);
   });
 });
